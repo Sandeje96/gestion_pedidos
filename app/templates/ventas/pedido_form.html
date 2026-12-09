@@ -146,7 +146,7 @@
                                 </div>
 
                                 <!-- Presentación + Cantidad + Litros calculados -->
-                                <div class="col-md-4">
+                                <div class="col-6 col-md-3">
                                     <label class="form-label fw-semibold"><i class="fas fa-flask text-primary"></i> Presentación *</label>
                                     <select name="presentaciones[]" class="form-select input-presentacion" required onchange="calcularLitros(this)">
                                         <option value="300ml">300 ml</option>
@@ -160,18 +160,23 @@
                                         <option value="1000litros">1000 litros</option>
                                     </select>
                                 </div>
-                                <div class="col-md-4">
-                                    <label class="form-label fw-semibold"><i class="fas fa-sort-numeric-up text-primary"></i> Cantidad (envases) *</label>
+                                <div class="col-6 col-md-3">
+                                    <label class="form-label fw-semibold"><i class="fas fa-sort-numeric-up text-primary"></i> Envases *</label>
                                     <input type="number" name="cantidades_envases[]" class="form-control input-envases"
                                            placeholder="Ej: 10" step="1" min="1" value="1" required
                                            oninput="calcularLitros(this)">
                                 </div>
-                                <div class="col-md-4">
+                                <div class="col-6 col-md-3">
                                     <label class="form-label fw-semibold"><i class="fas fa-tint text-primary"></i> Total en litros</label>
                                     <div class="litros-badge">
                                         <i class="fas fa-calculator"></i>
                                         <span class="litros-resultado">1.00 L</span>
                                     </div>
+                                </div>
+                                <div class="col-6 col-md-3">
+                                    <label class="form-label fw-semibold"><i class="fas fa-dollar-sign text-success"></i> Monto ($) *</label>
+                                    <input type="text" name="montos[]" class="form-control input-monto" inputmode="decimal"
+                                           placeholder="Ej: 45.000" required autocomplete="off" oninput="actualizarResumen()">
                                 </div>
 
                                 <!-- Notas diferenciadas para Fábrica y Administración -->
@@ -231,6 +236,11 @@
                 <div class="mb-3">
                     <small class="text-muted">Total litros estimado:</small>
                     <h4 class="mb-0 text-success" id="resumen-litros">0.00 L</h4>
+                </div>
+                <div class="mb-3">
+                    <small class="text-muted">Monto total del pedido:</small>
+                    <h4 class="mb-0" style="color:#c2410c" id="resumen-monto">$ 0</h4>
+                    <small class="text-danger d-none" id="resumen-monto-falta"><i class="fas fa-exclamation-circle"></i> Falta el monto en algún producto</small>
                 </div>
                 <hr>
                 <div class="alert alert-info mb-0 small">
@@ -504,24 +514,29 @@ function agregarOtroPedido() {
                         </select>
                     </div>
                 </div>
-                <div class="col-md-4">
+                <div class="col-6 col-md-3">
                     <label class="form-label fw-semibold"><i class="fas fa-flask text-primary"></i> Presentación *</label>
                     <select name="presentaciones[]" class="form-select input-presentacion" required onchange="calcularLitros(this)">
                         ${opcionesPresentacion}
                     </select>
                 </div>
-                <div class="col-md-4">
-                    <label class="form-label fw-semibold"><i class="fas fa-sort-numeric-up text-primary"></i> Cantidad (envases) *</label>
+                <div class="col-6 col-md-3">
+                    <label class="form-label fw-semibold"><i class="fas fa-sort-numeric-up text-primary"></i> Envases *</label>
                     <input type="number" name="cantidades_envases[]" class="form-control input-envases"
                            placeholder="Ej: 10" step="1" min="1" value="1" required
                            oninput="calcularLitros(this)">
                 </div>
-                <div class="col-md-4">
+                <div class="col-6 col-md-3">
                     <label class="form-label fw-semibold"><i class="fas fa-tint text-primary"></i> Total en litros</label>
                     <div class="litros-badge">
                         <i class="fas fa-calculator"></i>
                         <span class="litros-resultado">1.00 L</span>
                     </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="form-label fw-semibold"><i class="fas fa-dollar-sign text-success"></i> Monto ($) *</label>
+                    <input type="text" name="montos[]" class="form-control input-monto" inputmode="decimal"
+                           placeholder="Ej: 45.000" required autocomplete="off" oninput="actualizarResumen()">
                 </div>
                 <div class="col-md-6">
                     <label class="form-label fw-semibold small text-primary mb-1">
@@ -564,9 +579,35 @@ function eliminarPedido(num) {
     }
 }
 
+// Lee montos en formato argentino: 45000 / 45.000 / 45.000,50 / 45000.50
+function aNumero(txt) {
+    let t = (txt || '').trim().replace(/\$/g, '').replace(/\s/g, '');
+    if (!t) return null;
+    if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
+    else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
+    if (!/^\d+(\.\d+)?$/.test(t)) return NaN;
+    return parseFloat(t);
+}
+function formatoPesos(n) {
+    const dec = (Math.round(n * 100) % 100 === 0) ? 0 : 2;
+    return '$ ' + n.toLocaleString('es-AR', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+}
+
 function actualizarResumen() {
     const items = document.querySelectorAll('.pedido-item');
     document.getElementById('resumen-total').textContent = items.length;
+    let totalMonto = 0, falta = false;
+    items.forEach(item => {
+        const inp = item.querySelector('.input-monto');
+        if (!inp) return;
+        const v = aNumero(inp.value);
+        if (v === null || isNaN(v)) { falta = true; inp.classList.toggle('is-invalid', v !== null); }
+        else { totalMonto += v; inp.classList.remove('is-invalid'); }
+    });
+    const elMonto = document.getElementById('resumen-monto');
+    if (elMonto) elMonto.textContent = formatoPesos(totalMonto);
+    const elFalta = document.getElementById('resumen-monto-falta');
+    if (elFalta) elFalta.classList.toggle('d-none', !falta);
     let totalLitros = 0;
     items.forEach(item => {
         const span = item.querySelector('.litros-resultado');
@@ -579,5 +620,27 @@ function actualizarResumen() {
 }
 
 actualizarResumen();
+
+// No dejar enviar sin monto válido en cada producto
+(function () {
+    const anyMonto = document.querySelector('.input-monto');
+    const form = anyMonto ? anyMonto.closest('form') : null;
+    if (!form) return;
+    form.addEventListener('submit', function (e) {
+        let primero = null;
+        document.querySelectorAll('.pedido-item .input-monto').forEach(inp => {
+            const v = aNumero(inp.value);
+            const mal = (v === null || isNaN(v));
+            inp.classList.toggle('is-invalid', mal);
+            if (mal && !primero) primero = inp;
+        });
+        if (primero) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            primero.focus();
+            alert('Falta el monto en algún producto (o no es un número válido). Ejemplo: 45.000');
+        }
+    }, true);
+})();
 </script>
 {% endblock %}

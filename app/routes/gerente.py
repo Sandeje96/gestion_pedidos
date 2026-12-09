@@ -81,6 +81,15 @@ def dashboard():
     )
 
 
+@gerente_bp.route('/pedidos-ventas')
+@gerente_requerido
+def pedidos_ventas():
+    """Panel de Ventas en modo solo lectura: pedidos por ruta con litros y dinero."""
+    from app.routes.ventas import datos_panel_ventas
+    return render_template('ventas/dashboard.html', title='Pedidos de Ventas',
+                           solo_lectura=True, **datos_panel_ventas())
+
+
 # ─────────────────────────────────────────────
 # MATERIAS PRIMAS
 # ─────────────────────────────────────────────

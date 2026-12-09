@@ -26,6 +26,7 @@ from app.models.pedido_web import (
     PedidoWeb, PedidoWebItem, LITROS_POR_PRESENTACION, NOMBRE_PRESENTACION, ESTADOS_PEDIDO_WEB,
 )
 from app.routes.ventas import vendedor_requerido
+from app.montos import a_decimal
 
 pedidos_web_bp = Blueprint('pedidos_web', __name__)
 
@@ -77,22 +78,7 @@ def _sugerir_cliente(telefono):
 
 def _a_decimal(valor):
     """Convierte '12.500,50' / '12500.50' / '12500' a Decimal. Vacío -> None."""
-    texto = (valor or '').strip().replace('$', '').replace(' ', '')
-    if not texto:
-        return None
-    if ',' in texto:
-        # 12.500,50 -> 12500.50
-        texto = texto.replace('.', '').replace(',', '.')
-    elif re.fullmatch(r'\d{1,3}(\.\d{3})+', texto):
-        # 45.000 / 1.250.000 -> punto de miles (formato argentino)
-        texto = texto.replace('.', '')
-    try:
-        numero = Decimal(texto)
-    except InvalidOperation:
-        raise ValueError(valor)
-    if numero < 0:
-        raise ValueError(valor)
-    return numero
+    return a_decimal(valor)
 
 
 def _hora_arg(dt):
@@ -379,6 +365,7 @@ def _pasar_a_fabrica(pedido_web):
                 litros_por_presentacion=factor,
                 estado='pendiente',
                 destinatario='fabrica',
+                monto=item.monto,
                 notas_vendedor=nota_fabrica,
                 notas_administracion=pedido_web.web_notas,
                 modificado=False,

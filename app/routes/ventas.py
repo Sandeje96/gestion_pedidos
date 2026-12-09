@@ -12,6 +12,7 @@ from app.models.producto import Producto
 from app.models.boleta import Boleta, PagoBoleta
 from app.forms.cliente_forms import ClienteForm
 from app.forms.pedido_forms import PedidoForm, EditarPedidoForm
+from app.montos import a_decimal
 from datetime import datetime, date, timedelta
 from decimal import Decimal, InvalidOperation
 from functools import wraps
@@ -170,6 +171,13 @@ def dashboard():
     Panel principal del vendedor.
     Muestra TODOS los clientes con sus pedidos agrupados por ruta (unificado para todos los vendedores).
     """
+    return render_template('ventas/dashboard.html', title='Panel de Ventas',
+                           solo_lectura=False, **datos_panel_ventas())
+
+
+def datos_panel_ventas():
+    """Datos del Panel de Ventas. Lo usa VENTAS y también Gerencia (en modo solo lectura)."""
+
     
     # Obtener clientes activos EXCLUYENDO los de la ruta SUCURSALES (esos son del panel de sucursal)
     clientes = Cliente.query.join(Pedido).filter(
@@ -222,11 +230,25 @@ def dashboard():
         ).scalar()
         litros_por_ruta[ruta] = float(total) if total else 0.0
 
-    return render_template(
-        'ventas/dashboard.html',
-        title='Panel de Ventas',
+    # Dinero en pedidos por ruta (pedidos no archivados y no cancelados).
+    # Los pedidos viejos sin monto se cuentan aparte para avisar.
+    monto_por_ruta = {}
+    sin_monto_por_ruta = {}
+    for ruta in clientes_por_ruta.keys():
+        base = db.session.query(Pedido).join(Cliente).filter(
+            Cliente.ruta == ruta,
+            Pedido.archivado == False,
+            Pedido.estado != 'cancelado'
+        )
+        total = base.with_entities(func.sum(Pedido.monto)).scalar()
+        monto_por_ruta[ruta] = float(total) if total else 0.0
+        sin_monto_por_ruta[ruta] = base.filter(Pedido.monto.is_(None)).count()
+
+    return dict(
         clientes_por_ruta=clientes_por_ruta,
         litros_por_ruta=litros_por_ruta,
+        monto_por_ruta=monto_por_ruta,
+        sin_monto_por_ruta=sin_monto_por_ruta,
         total_clientes=total_clientes,
         total_pedidos=total_pedidos,
         pedidos_pendientes=pedidos_pendientes,
@@ -371,6 +393,7 @@ def nuevo_pedido():
         notas_fabrica = request.form.getlist('notas_fabrica[]')
         notas_admin = request.form.getlist('notas_admin[]')
         notas_legacy = request.form.getlist('notas[]')
+        montos_txt = request.form.getlist('montos[]')
 
         # Tabla de conversión presentacion -> litros
         LITROS_POR_PRESENTACION = {
@@ -391,6 +414,25 @@ def nuevo_pedido():
             flash('Debes agregar al menos un pedido con producto', 'warning')
             productos_disponibles = Producto.query.filter_by(disponible=True).order_by(Producto.nombre).all()
             return render_template('ventas/pedido_form.html', form=form, title='Nuevo Pedido', accion='Crear', productos_disponibles=productos_disponibles)
+
+        # El monto de cada producto es obligatorio: se valida todo antes de crear nada
+        montos = []
+        for i, pid_str in enumerate(producto_ids):
+            if not pid_str or not pid_str.strip():
+                montos.append(None)
+                continue
+            texto = montos_txt[i] if i < len(montos_txt) else ''
+            try:
+                monto = a_decimal(texto)
+            except ValueError:
+                monto = None
+            if monto is None:
+                flash(f'Falta el monto del producto #{i + 1} (o no es un número válido). '
+                      'Escribilo así: 45000 o 45.000 o 45.000,50', 'danger')
+                productos_disponibles = Producto.query.filter_by(disponible=True).order_by(Producto.nombre).all()
+                return render_template('ventas/pedido_form.html', form=form, title='Nuevo Pedido', accion='Crear',
+                                       productos_disponibles=productos_disponibles)
+            montos.append(monto)
 
         # Crear múltiples pedidos
         pedidos_creados = []
@@ -436,6 +478,7 @@ def nuevo_pedido():
                     presentacion=presentacion,
                     cantidad_envases=envases,
                     litros_por_presentacion=factor,
+                    monto=montos[i],
                     estado='pendiente',
                     notas_vendedor=nota_f,
                     notas_administracion=nota_a,
@@ -503,6 +546,15 @@ def editar_pedido(pedido_id):
         pedido.unidad = form.unidad.data
         pedido.notas_vendedor = form.notas_vendedor.data
         pedido.notas_administracion = form.notas_administracion.data
+        try:
+            monto = a_decimal(request.form.get('monto'))
+        except ValueError:
+            monto = None
+        if monto is None:
+            flash('Falta el monto del pedido (o no es un número válido). Escribilo así: 45000 o 45.000,50', 'danger')
+            return render_template('ventas/editar_pedido.html', form=form, pedido=pedido,
+                                   title='Editar Pedido', monto_txt=request.form.get('monto', ''))
+        pedido.monto = monto
         
         # Si cambió algo, marcar como modificado
         pedido.modificado = True
@@ -534,11 +586,17 @@ def editar_pedido(pedido_id):
         flash('Pedido actualizado correctamente', 'success')
         return redirect(url_for('ventas.dashboard'))
     
+    monto_txt = ''
+    if pedido.monto is not None:
+        monto_txt = f'{pedido.monto:,.2f}'.replace(',', 'X').replace('.', ',').replace('X', '.')
+        if monto_txt.endswith(',00'):
+            monto_txt = monto_txt[:-3]
     return render_template(
         'ventas/editar_pedido.html',
         form=form,
         pedido=pedido,
-        title='Editar Pedido'
+        title='Editar Pedido',
+        monto_txt=monto_txt
     )
 
 

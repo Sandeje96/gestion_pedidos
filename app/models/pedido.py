@@ -34,6 +34,9 @@ class Pedido(db.Model):
     cantidad_envases = db.Column(db.Numeric(10, 2), nullable=True) # Cantidad de envases pedidos
     litros_por_presentacion = db.Column(db.Numeric(10, 4), nullable=True)  # Factor de conversión guardado
 
+    # Monto ($) de esta línea del pedido, cargado por VENTAS. Los pedidos viejos quedan en NULL.
+    monto = db.Column(db.Numeric(12, 2), nullable=True)
+
     # ── Ajuste parcial de cantidad (propuesto por Fábrica) ──
     ajuste_pendiente = db.Column(db.Boolean, default=False, nullable=False)  # Hay una propuesta en vuelo
     cantidad_propuesta = db.Column(db.Numeric(10, 2), nullable=True)          # Cantidad que Fábrica propone enviar
@@ -184,6 +187,7 @@ class Pedido(db.Model):
             # Ajuste parcial de cantidad
             'ajuste_pendiente': self.ajuste_pendiente,
             'cantidad_propuesta': float(self.cantidad_propuesta) if self.cantidad_propuesta is not None else None,
+            'monto': float(self.monto) if self.monto is not None else None,
             'ajuste_nota_fabrica': self.ajuste_nota_fabrica,
         }
 

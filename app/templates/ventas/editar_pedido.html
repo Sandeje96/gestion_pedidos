@@ -56,6 +56,17 @@
                         </div>
                     </div>
                     
+                    <!-- Monto -->
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold" for="monto"><i class="fas fa-dollar-sign text-success"></i> Monto del pedido ($) *</label>
+                        <div class="input-group">
+                            <span class="input-group-text">$</span>
+                            <input type="text" id="monto" name="monto" class="form-control" inputmode="decimal"
+                                   value="{{ monto_txt }}" placeholder="Ej: 45.000" required autocomplete="off">
+                        </div>
+                        <div class="form-text">Importe total de este producto. Se suma al dinero de la ruta.</div>
+                    </div>
+
                     <!-- Notas para Fábrica y Administración -->
                     <div class="row">
                         <div class="col-md-6 mb-3">

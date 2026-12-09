@@ -3,8 +3,13 @@
 {% block content %}
 <div class="row mb-4">
     <div class="col">
+        {% if solo_lectura %}
+        <h2><i class="fas fa-chart-line"></i> Pedidos de Ventas <span class="badge bg-secondary fs-6 align-middle"><i class="fas fa-eye"></i> Solo lectura</span></h2>
+        <p class="text-muted">Los mismos pedidos que ve VENTAS, por ruta, con los litros y el dinero de cada una. Desde acá no se puede modificar nada.</p>
+        {% else %}
         <h2><i class="fas fa-chart-line"></i> Panel de Ventas</h2>
         <p class="text-muted">Gestiona tus clientes y pedidos por ruta en tiempo real</p>
+        {% endif %}
     </div>
 </div>
 
@@ -47,6 +52,7 @@
     </div>
 </div>
 
+{% if not solo_lectura %}
 <!-- Botones de acción rápida -->
 <div class="row mb-4">
     <div class="col-12 d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -83,6 +89,7 @@
         </div>
     </div>
 </div>
+{% endif %}
 
 <!-- Clientes agrupados por rutas -->
 <div class="row">
@@ -159,8 +166,20 @@
                                     {# Badge de litros totales en esta ruta #}
                                     {% set litros_ruta = litros_por_ruta.get(ruta, 0) %}
                                     {% if litros_ruta > 0 %}
-                                        <span class="badge bg-secondary ms-2">
-                                            <i class="fas fa-tint"></i> {{ litros_ruta|round(1) }} lts
+                                        <span class="badge bg-secondary ms-2" title="Litros que lleva el camión en esta ruta">
+                                            <i class="fas fa-truck"></i> {{ litros_ruta|round(1) }} lts
+                                        </span>
+                                    {% endif %}
+
+                                    {# Dinero en pedidos de esta ruta #}
+                                    {% set monto_ruta = monto_por_ruta.get(ruta, 0) %}
+                                    {% set sin_monto_ruta = sin_monto_por_ruta.get(ruta, 0) %}
+                                    <span class="badge ms-2" style="background:#c2410c" title="Dinero en pedidos de esta ruta (sin cancelados)">
+                                        <i class="fas fa-dollar-sign"></i> {{ monto_ruta|formato_peso(0) }}
+                                    </span>
+                                    {% if sin_monto_ruta > 0 %}
+                                        <span class="badge bg-light text-danger border border-danger-subtle ms-1" title="Pedidos cargados antes de pedir el monto: no suman al total">
+                                            {{ sin_monto_ruta }} sin monto
                                         </span>
                                     {% endif %}
 
@@ -181,6 +200,7 @@
                                         </span>
                                     {% endif %}
 
+                                    {% if not solo_lectura %}
                                     {# Botón cerrar semana para esta ruta #}
                                     <form id="cerrar-ruta-form-{{ loop.index }}"
                                           method="POST"
@@ -194,6 +214,7 @@
                                             <i class="fas fa-archive"></i> Cerrar ruta
                                         </button>
                                     </span>
+                                    {% endif %}
                                 </button>
                             </h2>
                             <div id="collapseRuta{{ loop.index }}" 
@@ -214,6 +235,11 @@
                                                     <span class="badge bg-secondary ms-2">
                                                         {{ cliente.pedidos.filter_by(archivado=False).count() }} pedido(s)
                                                     </span>
+                                                    {% set monto_cli = namespace(total=0) %}
+                                                    {% for p in cliente.pedidos.filter_by(archivado=False) %}{% if p.estado != 'cancelado' and p.monto is not none %}{% set monto_cli.total = monto_cli.total + p.monto|float %}{% endif %}{% endfor %}
+                                                    {% if monto_cli.total > 0 %}
+                                                    <span class="badge ms-2" style="background:#c2410c"><i class="fas fa-dollar-sign"></i> {{ monto_cli.total|formato_peso(0) }}</span>
+                                                    {% endif %}
                                                     
                                                     {# Badge de pendientes #}
                                                     {% set pendientes_count = cliente.pedidos.filter_by(archivado=False, estado='pendiente').count() %}
@@ -280,6 +306,7 @@
                                                                 </p>
                                                             </div>
                                                         </div>
+                                                        {% if not solo_lectura %}
                                                         <a href="{{ url_for('ventas.editar_cliente', cliente_id=cliente.id) }}"
                                                            class="btn btn-sm btn-outline-primary">
                                                             <i class="fas fa-edit"></i> Editar Cliente
@@ -289,6 +316,7 @@
                                                                 title="Marcar todos los pedidos de este cliente como despachados">
                                                             <i class="fas fa-truck"></i> Despachar todos
                                                         </button>
+                                                        {% endif %}
                                                     </div>
                                                     
                                                     <!-- Pedidos del cliente -->
@@ -303,12 +331,13 @@
                                                                     <tr>
                                                                         <th>Producto</th>
                                                                         <th>Cantidad</th>
+                                                                        <th class="text-end">Monto</th>
                                                                         <th>Estado</th>
                                                                         <th>Operario</th>
                                                                         <th>Despacho</th>
                                                                         <th>Observaciones</th>
                                                                         <th>Fecha</th>
-                                                                        <th>Acciones</th>
+                                                                        {% if not solo_lectura %}<th>Acciones</th>{% endif %}
                                                                     </tr>
                                                                 </thead>
                                                                 <tbody>
@@ -347,6 +376,13 @@
                                                                                 </small>
                                                                             {% endif %}
                                                                         </td>
+                                                                        <td class="text-end text-nowrap">
+                                                                            {% if pedido.monto is not none %}
+                                                                                <strong>$ {{ pedido.monto|formato_peso(0 if (pedido.monto|float) % 1 == 0 else 2) }}</strong>
+                                                                            {% else %}
+                                                                                <small class="text-danger">Sin monto</small>
+                                                                            {% endif %}
+                                                                        </td>
                                                                         <td>
                                                                             {% if pedido.estado == 'pendiente' %}
                                                                                 <span class="badge bg-secondary">Pendiente</span>
@@ -379,11 +415,13 @@
                                                                                         <span class="badge bg-warning animate-pulse" title="Nueva notificación">
                                                                                             <i class="fas fa-bell"></i> Nueva
                                                                                         </span>
+                                                                                        {% if not solo_lectura %}
                                                                                         <button class="btn btn-sm btn-success" 
                                                                                                 onclick="marcarComoLeido({{ pedido.id }})"
                                                                                                 title="Marcar como leído">
                                                                                             <i class="fas fa-check"></i>
                                                                                         </button>
+                                                                                        {% endif %}
                                                                                     {% else %}
                                                                                         <small class="text-success">
                                                                                             <i class="fas fa-check-circle"></i> Leído
@@ -401,6 +439,7 @@
                                                                                 -
                                                                             {% endif %}
                                                                         </td>
+                                                                        {% if not solo_lectura %}
                                                                         <td class="text-nowrap">
                                                                             <div class="d-flex flex-wrap gap-1">
                                                                                 <a href="{{ url_for('ventas.ver_mensajes_pedido', pedido_id=pedido.id) }}"
@@ -443,6 +482,7 @@
                                                                                 {% endif %}
                                                                             </div>
                                                                         </td>
+                                                                        {% endif %}
                                                                     </tr>
                                                                     {% endfor %}
                                                                 </tbody>
@@ -470,8 +510,8 @@
                 {% else %}
                     <div class="alert alert-info">
                         <i class="fas fa-info-circle"></i>
-                        Aún no has creado ningún Pedido. 
-                        <a href="{{ url_for('ventas.nuevo_cliente') }}">Crear el primero</a>
+                        {% if solo_lectura %}No hay pedidos cargados en este momento.{% else %}Aún no has creado ningún Pedido. 
+                        <a href="{{ url_for('ventas.nuevo_cliente') }}">Crear el primero</a>{% endif %}
                     </div>
                 {% endif %}
             </div>

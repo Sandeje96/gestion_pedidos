@@ -411,6 +411,16 @@ def create_app(config_name='development'):
             db.session.rollback()
             print(f"Limpieza de notificaciones archivadas: {e_notif}")
 
+        # 20. Agregar columna 'monto' en pedidos (monto de cada línea, lo carga VENTAS)
+        try:
+            cols_pedidos = [c['name'] for c in inspect(db.engine).get_columns('pedidos')]
+            if 'monto' not in cols_pedidos:
+                db.session.execute(text("ALTER TABLE pedidos ADD COLUMN monto NUMERIC(12, 2)"))
+                db.session.commit()
+        except Exception as e_monto:
+            db.session.rollback()
+            print(f"Migración monto en pedidos: {e_monto}")
+
         # 19. Crear tabla gastos_generales si no existe
         try:
             from app.models.gasto_general import GastoGeneral

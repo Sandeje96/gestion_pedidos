@@ -67,6 +67,14 @@
 {%- endmacro %}
 
 <section class="gp-grupo">
+    <div class="gp-grupo-titulo"><i class="fas fa-truck"></i> Ventas y rutas</div>
+    <div class="row g-2 g-md-3">
+        {{ acceso(url_for('gerente.pedidos_ventas'), 'fa-route', 'c-naranja', 'Pedidos de Ventas',
+                  'Pedidos de cada ruta con litros y dinero. Solo para ver.', destacado=true) }}
+    </div>
+</section>
+
+<section class="gp-grupo">
     <div class="gp-grupo-titulo"><i class="fas fa-coins"></i> Dinero y cobranzas</div>
     <div class="row g-2 g-md-3">
         {{ acceso(url_for('gerente.finanzas'), 'fa-chart-line', 'c-oro', 'Finanzas y Ganancias',

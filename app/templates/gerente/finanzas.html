@@ -60,7 +60,10 @@
                 Consolidación de cobros de rutas, ventas de sucursales, sueldos de empleados y pagos a proveedores.
             </p>
         </div>
-        <div class="d-flex gap-2 align-items-center">
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+            <button type="button" class="btn btn-success rounded-pill shadow-sm px-3" onclick="abrirModalIngreso()">
+                <i class="fas fa-plus-circle me-1"></i> Cargar Ingreso
+            </button>
             <button type="button" class="btn btn-primary rounded-pill shadow-sm px-3" data-bs-toggle="modal" data-bs-target="#modalNuevoGasto">
                 <i class="fas fa-plus-circle me-1"></i> Cargar Proveedor / Gasto
             </button>
@@ -143,6 +146,9 @@
                     Rutas: <strong>${{ total_ingresos_rutas|formato_peso }}</strong>
                     {% if total_ventas_sucursales > 0 %}
                     <br>Sucursales: <strong>${{ total_ventas_sucursales|formato_peso }}</strong>
+                    {% endif %}
+                    {% if total_ingresos_manuales > 0 %}
+                    <br>Cargados a mano: <strong>${{ total_ingresos_manuales|formato_peso }}</strong>
                     {% endif %}
                 </small>
             </div>
@@ -236,6 +242,12 @@
                                 <span><i class="fas fa-store text-muted me-1"></i> Sucursales:</span>
                                 <strong class="text-dark">${{ suc_efectivo|formato_peso }}</strong>
                             </div>
+                            {% if manual_por_medio['efectivo'] > 0 %}
+                            <div class="d-flex justify-content-between py-1">
+                                <span><i class="fas fa-hand-holding-dollar text-muted me-1"></i> Cargados a mano:</span>
+                                <strong class="text-dark">${{ manual_por_medio['efectivo']|formato_peso }}</strong>
+                            </div>
+                            {% endif %}
                         </div>
                         <div class="progress mt-3 bg-white" style="height: 6px;">
                             <div class="progress-bar bg-success" style="width: {{ pct_disponible_efectivo }}%"></div>
@@ -262,6 +274,12 @@
                                 <span><i class="fas fa-store text-muted me-1"></i> Sucursales (MP/Déb/Créd):</span>
                                 <strong class="text-dark">${{ suc_digital|formato_peso }}</strong>
                             </div>
+                            {% if manual_por_medio['transferencia'] > 0 %}
+                            <div class="d-flex justify-content-between py-1">
+                                <span><i class="fas fa-hand-holding-dollar text-muted me-1"></i> Cargados a mano:</span>
+                                <strong class="text-dark">${{ manual_por_medio['transferencia']|formato_peso }}</strong>
+                            </div>
+                            {% endif %}
                         </div>
                         <div class="progress mt-3 bg-white" style="height: 6px;">
                             <div class="progress-bar bg-primary" style="width: {{ pct_disponible_bancos }}%"></div>
@@ -284,6 +302,12 @@
                                 <span><i class="fas fa-truck text-muted me-1"></i> Cheques en Rutas:</span>
                                 <strong class="text-dark">${{ total_rutas_cheque|formato_peso }}</strong>
                             </div>
+                            {% if manual_por_medio['cheque'] > 0 %}
+                            <div class="d-flex justify-content-between py-1">
+                                <span><i class="fas fa-hand-holding-dollar text-muted me-1"></i> Cargados a mano:</span>
+                                <strong class="text-dark">${{ manual_por_medio['cheque']|formato_peso }}</strong>
+                            </div>
+                            {% endif %}
                             <div class="d-flex justify-content-between py-1">
                                 <span><i class="fas fa-info-circle text-muted me-1"></i> Estado:</span>
                                 <strong class="text-muted">En custodia / a acreditar</strong>
@@ -305,6 +329,11 @@
                 <li class="nav-item">
                     <button class="nav-link active" id="tab-resumen-btn" data-bs-toggle="tab" data-bs-target="#tab-resumen" type="button">
                         <i class="fas fa-chart-pie me-1"></i> Resumen de Flujos
+                    </button>
+                </li>
+                <li class="nav-item">
+                    <button class="nav-link" id="tab-ingresos-btn" data-bs-toggle="tab" data-bs-target="#tab-ingresos" type="button">
+                        <i class="fas fa-hand-holding-dollar me-1"></i> Ingresos Manuales ({{ ingresos_manuales|length }})
                     </button>
                 </li>
                 <li class="nav-item">
@@ -369,6 +398,18 @@
                                         <div class="progress-bar bg-info" style="width: {{ pct_suc }}%"></div>
                                     </div>
                                     <small class="text-muted">{{ "%.1f"|format(pct_suc) }}% del total recaudado</small>
+                                </div>
+
+                                <div class="mb-3">
+                                    <div class="d-flex justify-content-between mb-1">
+                                        <span class="fw-semibold"><i class="fas fa-hand-holding-dollar text-muted me-1"></i> Ingresos cargados a mano</span>
+                                        <span class="fw-bold">${{ total_ingresos_manuales|formato_peso }}</span>
+                                    </div>
+                                    <div class="progress progress-bar-custom bg-light">
+                                        {% set pct_man = (total_ingresos_manuales / total_ingresos * 100) if total_ingresos > 0 else 0 %}
+                                        <div class="progress-bar" style="width: {{ pct_man }}%; background:#20c997"></div>
+                                    </div>
+                                    <small class="text-muted">{{ "%.1f"|format(pct_man) }}% del total recaudado</small>
                                 </div>
 
                                 <hr class="my-3">
@@ -473,6 +514,85 @@
                 </div>
 
                 {# ── TAB 2: PROVEEDORES Y GASTOS GENERALES ── #}
+                {# ── TAB: INGRESOS MANUALES ── #}
+                <div class="tab-pane fade" id="tab-ingresos" role="tabpanel">
+                    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                        <h5 class="fw-bold mb-0">Ingresos cargados a mano</h5>
+                        <button class="btn btn-sm btn-success rounded-pill px-3" onclick="abrirModalIngreso()">
+                            <i class="fas fa-plus me-1"></i> Nuevo Ingreso
+                        </button>
+                    </div>
+
+                    {% if ingresos_manuales %}
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Fecha</th>
+                                    <th>Categoría</th>
+                                    <th>Concepto</th>
+                                    <th>Medio</th>
+                                    <th>Comprobante</th>
+                                    <th class="text-end">Monto ($)</th>
+                                    <th>Registrado por</th>
+                                    <th class="text-center">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for i in ingresos_manuales %}
+                                <tr>
+                                    <td>{{ i.fecha.strftime('%d/%m/%Y') }}</td>
+                                    <td><span class="badge bg-success-subtle text-success-emphasis border border-success-subtle">{{ i.categoria_label }}</span></td>
+                                    <td>
+                                        <strong>{{ i.concepto }}</strong>
+                                        {% if i.notas %}<br><small class="text-muted"><i class="fas fa-comment-dots me-1"></i>{{ i.notas }}</small>{% endif %}
+                                    </td>
+                                    <td><span class="badge bg-light text-dark border text-capitalize">{{ i.medio_pago }}</span></td>
+                                    <td>{{ i.comprobante_nro or '—' }}</td>
+                                    <td class="text-end fw-bold text-success">${{ i.monto|formato_peso }}</td>
+                                    <td class="small text-muted">{{ i.creado_por.nombre if i.creado_por else '—' }}</td>
+                                    <td class="text-center text-nowrap">
+                                        <button class="btn btn-sm btn-outline-primary rounded-circle p-2" title="Editar ingreso"
+                                                onclick="abrirModalIngreso(this)"
+                                                data-id="{{ i.id }}" data-fecha="{{ i.fecha.strftime('%Y-%m-%d') }}"
+                                                data-categoria="{{ i.categoria }}" data-concepto="{{ i.concepto }}"
+                                                data-monto="{{ i.monto|formato_peso }}" data-medio="{{ i.medio_pago }}"
+                                                data-comprobante="{{ i.comprobante_nro or '' }}" data-notas="{{ i.notas or '' }}">
+                                            <i class="fas fa-edit m-0"></i>
+                                        </button>
+                                        <form method="POST" action="{{ url_for('gerente.eliminar_ingreso_manual', ingreso_id=i.id) }}" style="display:inline;"
+                                              onsubmit="return confirm({{ ('¿Eliminar el ingreso «' ~ i.concepto ~ '» por $' ~ (i.monto|formato_peso) ~ '?')|tojson|forceescape }});">
+                                            <input type="hidden" name="filter_desde" value="{{ fecha_desde.strftime('%Y-%m-%d') }}">
+                                            <input type="hidden" name="filter_hasta" value="{{ fecha_hasta.strftime('%Y-%m-%d') }}">
+                                            <button type="submit" class="btn btn-sm btn-outline-danger rounded-circle p-2" title="Eliminar ingreso">
+                                                <i class="fas fa-trash m-0"></i>
+                                            </button>
+                                        </form>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                            <tfoot class="table-light fw-bold">
+                                <tr>
+                                    <td colspan="5" class="text-end">Total ingresos cargados a mano:</td>
+                                    <td class="text-end text-success">${{ total_ingresos_manuales|formato_peso }}</td>
+                                    <td colspan="2"></td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                    {% else %}
+                    <div class="alert alert-light text-center border p-4 rounded-3">
+                        <i class="fas fa-info-circle fa-2x text-muted mb-2 d-block"></i>
+                        No hay ingresos cargados a mano en el período seleccionado.
+                        <br>
+                        <button class="btn btn-success btn-sm rounded-pill mt-3 px-3" onclick="abrirModalIngreso()">
+                            <i class="fas fa-plus me-1"></i> Cargar Primer Ingreso
+                        </button>
+                    </div>
+                    {% endif %}
+                </div>
+
                 <div class="tab-pane fade" id="tab-proveedores" role="tabpanel">
                     <div class="d-flex justify-content-between align-items-center mb-3">
                         <h5 class="fw-bold mb-0">Pagos a Proveedores y Gastos Varios</h5>
@@ -927,6 +1047,73 @@
     </div>
 </div>
 
+{# ── MODAL: NUEVO / EDITAR INGRESO ── #}
+<div class="modal fade" id="modalIngreso" tabindex="-1" aria-labelledby="modalIngresoLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header bg-success text-white py-3 px-4">
+                <h5 class="modal-title fw-bold" id="modalIngresoLabel">
+                    <i class="fas fa-plus-circle me-1"></i> <span id="ingresoTitulo">Cargar Ingreso de Dinero</span>
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <form method="POST" id="formIngreso" action="{{ url_for('gerente.nuevo_ingreso_manual') }}">
+                <input type="hidden" name="filter_desde" value="{{ fecha_desde.strftime('%Y-%m-%d') }}">
+                <input type="hidden" name="filter_hasta" value="{{ fecha_hasta.strftime('%Y-%m-%d') }}">
+                <div class="modal-body p-4">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold small" for="ing_fecha">Fecha *</label>
+                            <input type="date" name="fecha" id="ing_fecha" class="form-control" value="{{ hoy.strftime('%Y-%m-%d') }}" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold small" for="ing_categoria">Categoría *</label>
+                            <select name="categoria" id="ing_categoria" class="form-select" required>
+                                {% for valor, etiqueta in categorias_ingreso.items() %}
+                                <option value="{{ valor }}">{{ etiqueta }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-semibold small" for="ing_concepto">Concepto *</label>
+                            <input type="text" name="concepto" id="ing_concepto" class="form-control" maxlength="255" required
+                                   placeholder="Ej: Venta de 2 bidones en fábrica, Cobro saldo Lavadero El Pibe">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold small" for="ing_monto">Monto ($) *</label>
+                            <div class="input-group">
+                                <span class="input-group-text">$</span>
+                                <input type="text" name="monto" id="ing_monto" class="form-control" inputmode="decimal"
+                                       placeholder="Ej: 45.000" required autocomplete="off">
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold small" for="ing_medio">Cómo entró la plata *</label>
+                            <select name="medio_pago" id="ing_medio" class="form-select" required>
+                                <option value="efectivo">Efectivo</option>
+                                <option value="transferencia">Transferencia</option>
+                                <option value="cheque">Cheque</option>
+                            </select>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-semibold small" for="ing_comprobante">Nº Comprobante (Opcional)</label>
+                            <input type="text" name="comprobante_nro" id="ing_comprobante" class="form-control" maxlength="100">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-semibold small" for="ing_notas">Notas (Opcional)</label>
+                            <textarea name="notas" id="ing_notas" class="form-control" rows="2"></textarea>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light p-3">
+                    <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-success rounded-pill px-4 fw-bold" id="ingresoBoton">Guardar Ingreso</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 {# ── MODAL: EDITAR GASTO ── #}
 <div class="modal fade" id="modalEditarGasto" tabindex="-1" aria-labelledby="modalEditarGastoLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -1026,6 +1213,31 @@ function setPeriodo(tipo) {
     document.getElementById('fecha_hasta').value = toYMD(hasta);
     document.getElementById('formFiltroFecha').submit();
 }
+
+// Ingreso manual: sin argumento abre uno nuevo; con el botón de una fila, lo edita
+function abrirModalIngreso(btn) {
+    const form = document.getElementById('formIngreso');
+    const d = btn ? btn.dataset : null;
+    form.action = d ? `/gerente/finanzas/ingresos/${d.id}/editar` : "{{ url_for('gerente.nuevo_ingreso_manual') }}";
+    document.getElementById('ingresoTitulo').textContent = d ? 'Editar Ingreso' : 'Cargar Ingreso de Dinero';
+    document.getElementById('ingresoBoton').textContent = d ? 'Actualizar Ingreso' : 'Guardar Ingreso';
+    document.getElementById('ing_fecha').value = d ? d.fecha : "{{ hoy.strftime('%Y-%m-%d') }}";
+    document.getElementById('ing_categoria').value = d ? d.categoria : 'venta_directa';
+    document.getElementById('ing_concepto').value = d ? d.concepto : '';
+    document.getElementById('ing_monto').value = d ? d.monto.replace(/,00$/, '') : '';
+    document.getElementById('ing_medio').value = d ? d.medio : 'efectivo';
+    document.getElementById('ing_comprobante').value = d ? d.comprobante : '';
+    document.getElementById('ing_notas').value = d ? d.notas : '';
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalIngreso')).show();
+}
+
+// Si se vuelve de cargar/editar un ingreso, abrir directamente esa pestaña
+document.addEventListener('DOMContentLoaded', function () {
+    if (location.hash === '#ingresos') {
+        const btn = document.getElementById('tab-ingresos-btn');
+        if (btn) bootstrap.Tab.getOrCreateInstance(btn).show();
+    }
+});
 
 function abrirModalEditarGasto(id, fecha, categoria, concepto, monto, medioPago, comprobante, notas) {
     const form = document.getElementById('formEditarGasto');

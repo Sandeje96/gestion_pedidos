@@ -16,6 +16,8 @@ from app.models.cierre_ruta import CierreRuta
 from app.models.boleta import PagoBoleta
 from app.models.gasto_repartidor import GastoRepartidor
 from app.models.gasto_general import GastoGeneral
+from app.models.ingreso_manual import IngresoManual
+from app.montos import a_decimal
 from app.models.usuario import Usuario
 from app.forms.gasto_general_forms import GastoGeneralForm
 from datetime import datetime, date, timedelta
@@ -1329,6 +1331,17 @@ def finanzas():
         medio = (g.medio_pago or 'efectivo').capitalize()
         gastos_generales_por_medio[medio] = gastos_generales_por_medio.get(medio, 0.0) + float(g.monto or 0)
 
+    # 3b. ── INGRESOS MANUALES (cargados por Gerencia) ──
+    ingresos_manuales = IngresoManual.query.filter(
+        IngresoManual.fecha >= fecha_desde,
+        IngresoManual.fecha <= fecha_hasta
+    ).order_by(IngresoManual.fecha.desc(), IngresoManual.id.desc()).all()
+    total_ingresos_manuales = sum(float(i.monto or 0) for i in ingresos_manuales)
+    manual_por_medio = {'efectivo': 0.0, 'transferencia': 0.0, 'cheque': 0.0}
+    for i in ingresos_manuales:
+        medio = i.medio_pago if i.medio_pago in manual_por_medio else 'efectivo'
+        manual_por_medio[medio] += float(i.monto or 0)
+
     # 4. ── DATOS EXTERNOS: SUCURSALES ──
     sucursales_data, sucursales_ok, sucursales_err = _obtener_datos_sucursales(fecha_desde, fecha_hasta)
     total_ventas_sucursales = float(sucursales_data.get('total_ventas', 0.0)) if sucursales_ok and sucursales_data else 0.0
@@ -1339,7 +1352,7 @@ def finanzas():
     total_sueldos_empleados = float(empleados_data.get('total_sueldos', 0.0)) if empleados_ok and empleados_data else 0.0
 
     # 6. ── TOTALES CONSOLIDADOS ──
-    total_ingresos = total_ingresos_rutas + total_ventas_sucursales
+    total_ingresos = total_ingresos_rutas + total_ventas_sucursales + total_ingresos_manuales
     total_gastos = (
         total_gastos_rutas +
         total_gastos_sucursales +
@@ -1357,9 +1370,9 @@ def finanzas():
     suc_credito = float(desglose_suc.get('credito', 0.0))
     suc_digital = suc_mp + suc_debito + suc_credito
 
-    disponible_efectivo = total_rutas_efectivo + suc_efectivo
-    disponible_bancos = total_rutas_transferencia + suc_digital
-    disponible_cheques = total_rutas_cheque
+    disponible_efectivo = total_rutas_efectivo + suc_efectivo + manual_por_medio['efectivo']
+    disponible_bancos = total_rutas_transferencia + suc_digital + manual_por_medio['transferencia']
+    disponible_cheques = total_rutas_cheque + manual_por_medio['cheque']
 
     pct_disponible_efectivo = (disponible_efectivo / total_ingresos * 100.0) if total_ingresos > 0 else 0.0
     pct_disponible_bancos = (disponible_bancos / total_ingresos * 100.0) if total_ingresos > 0 else 0.0
@@ -1414,6 +1427,11 @@ def finanzas():
         gastos_generales_por_categoria=gastos_generales_por_categoria,
         gastos_generales_por_medio=gastos_generales_por_medio,
         form_gasto=form_gasto,
+        # Ingresos manuales
+        ingresos_manuales=ingresos_manuales,
+        total_ingresos_manuales=total_ingresos_manuales,
+        manual_por_medio=manual_por_medio,
+        categorias_ingreso=IngresoManual.CATEGORIAS_LABELS,
         # Sucursales
         sucursales_ok=sucursales_ok,
         sucursales_err=sucursales_err,
@@ -1430,6 +1448,86 @@ def finanzas():
         total_adelantos=total_adelantos,
         detalle_adelantos=detalle_adelantos
     )
+
+
+def _redirect_finanzas(tab=None):
+    """Vuelve al tablero manteniendo el rango de fechas que se estaba mirando."""
+    desde = request.form.get('filter_desde', '')
+    hasta = request.form.get('filter_hasta', '')
+    params = {}
+    if desde and hasta:
+        params = {'fecha_desde': desde, 'fecha_hasta': hasta}
+    url = url_for('gerente.finanzas', **params)
+    return redirect(url + (f'#{tab}' if tab else ''))
+
+
+def _leer_ingreso_form():
+    """Lee y valida el formulario de ingreso manual. Devuelve (datos, error)."""
+    try:
+        fecha = datetime.strptime(request.form.get('fecha', ''), '%Y-%m-%d').date()
+    except ValueError:
+        return None, 'La fecha no es válida.'
+    categoria = request.form.get('categoria', '')
+    if categoria not in IngresoManual.CATEGORIAS_LABELS:
+        return None, 'Elegí una categoría.'
+    concepto = (request.form.get('concepto') or '').strip()
+    if not concepto:
+        return None, 'Escribí el concepto del ingreso.'
+    try:
+        monto = a_decimal(request.form.get('monto'))
+    except ValueError:
+        monto = None
+    if monto is None or monto <= 0:
+        return None, 'El monto tiene que ser mayor a 0 (por ejemplo 45.000 o 45.000,50).'
+    medio = request.form.get('medio_pago', 'efectivo')
+    if medio not in IngresoManual.MEDIOS_PAGO:
+        medio = 'efectivo'
+    return dict(
+        fecha=fecha, categoria=categoria, concepto=concepto[:255], monto=monto, medio_pago=medio,
+        comprobante_nro=(request.form.get('comprobante_nro') or '').strip()[:100] or None,
+        notas=(request.form.get('notas') or '').strip() or None,
+    ), None
+
+
+@gerente_bp.route('/finanzas/ingresos/nuevo', methods=['POST'])
+@gerente_requerido
+def nuevo_ingreso_manual():
+    """Registra un ingreso de dinero cargado a mano por Gerencia."""
+    datos, error = _leer_ingreso_form()
+    if error:
+        flash(f'No se guardó el ingreso: {error}', 'danger')
+    else:
+        ingreso = IngresoManual(creado_por_id=current_user.id, **datos)
+        db.session.add(ingreso)
+        db.session.commit()
+        flash(f'Ingreso "{ingreso.concepto}" por ${ingreso.monto:,.2f} registrado.'.replace(',', 'X').replace('.', ',').replace('X', '.'), 'success')
+    return _redirect_finanzas('ingresos')
+
+
+@gerente_bp.route('/finanzas/ingresos/<int:ingreso_id>/editar', methods=['POST'])
+@gerente_requerido
+def editar_ingreso_manual(ingreso_id):
+    ingreso = IngresoManual.query.get_or_404(ingreso_id)
+    datos, error = _leer_ingreso_form()
+    if error:
+        flash(f'No se actualizó el ingreso: {error}', 'danger')
+    else:
+        for k, v in datos.items():
+            setattr(ingreso, k, v)
+        db.session.commit()
+        flash(f'Ingreso "{ingreso.concepto}" actualizado.', 'success')
+    return _redirect_finanzas('ingresos')
+
+
+@gerente_bp.route('/finanzas/ingresos/<int:ingreso_id>/eliminar', methods=['POST'])
+@gerente_requerido
+def eliminar_ingreso_manual(ingreso_id):
+    ingreso = IngresoManual.query.get_or_404(ingreso_id)
+    concepto = ingreso.concepto
+    db.session.delete(ingreso)
+    db.session.commit()
+    flash(f'Ingreso "{concepto}" eliminado.', 'success')
+    return _redirect_finanzas('ingresos')
 
 
 @gerente_bp.route('/finanzas/gastos/nuevo', methods=['POST'])

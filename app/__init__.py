@@ -107,6 +107,7 @@ def create_app(config_name='development'):
         from app.models.cierre_ruta import CierreRuta              # noqa
         from app.models.personal import Personal, RegistroAsistencia  # noqa
         from app.models.pedido_web import PedidoWeb, PedidoWebItem  # noqa  (pedidos de la tienda online)
+        from app.models.ingreso_manual import IngresoManual  # noqa  (ingresos cargados por Gerencia)
         db.create_all()
         
         # Migraciones automáticas de base de datos para producción (PostgreSQL) y local (SQLite)

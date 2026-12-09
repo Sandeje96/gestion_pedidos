@@ -67,7 +67,7 @@
                     <td>
                         {% if pw.estado == 'nuevo' %}<span class="badge bg-warning text-dark">Nuevo</span>
                         {% elif pw.estado == 'en_preparacion' %}<span class="badge bg-info text-dark">En preparación</span>
-                        {% elif pw.estado == 'proforma_lista' %}<span class="badge bg-primary">Proforma lista</span>
+                        {% elif pw.estado == 'proforma_lista' %}<span class="badge bg-primary">Proforma lista · esperando OK del cliente</span>
                         {% elif pw.estado == 'enviado_fabrica' %}<span class="badge bg-success">Enviado a Fábrica</span>
                         {% else %}<span class="badge bg-secondary">Descartado</span>{% endif %}
                     </td>

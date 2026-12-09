@@ -44,7 +44,7 @@ NOMBRE_PRESENTACION = {
 ESTADOS_PEDIDO_WEB = {
     'nuevo': 'Nuevo',
     'en_preparacion': 'En preparación',
-    'proforma_lista': 'Proforma lista',
+    'proforma_lista': 'Proforma lista · esperando OK del cliente',
     'enviado_fabrica': 'Enviado a Fábrica',
     'descartado': 'Descartado',
 }

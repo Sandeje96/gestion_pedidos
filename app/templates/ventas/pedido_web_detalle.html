@@ -29,7 +29,7 @@
             Pedido web <span class="text-primary">{{ pw.origen_numero }}</span>
             {% if pw.estado == 'nuevo' %}<span class="badge bg-warning text-dark fs-6 align-middle">Nuevo</span>
             {% elif pw.estado == 'en_preparacion' %}<span class="badge bg-info text-dark fs-6 align-middle">En preparación</span>
-            {% elif pw.estado == 'proforma_lista' %}<span class="badge bg-primary fs-6 align-middle">Proforma lista</span>
+            {% elif pw.estado == 'proforma_lista' %}<span class="badge bg-primary fs-6 align-middle">Proforma lista · esperando OK del cliente</span>
             {% elif pw.estado == 'enviado_fabrica' %}<span class="badge bg-success fs-6 align-middle">Enviado a Fábrica</span>
             {% else %}<span class="badge bg-secondary fs-6 align-middle">Descartado</span>{% endif %}
         </h2>

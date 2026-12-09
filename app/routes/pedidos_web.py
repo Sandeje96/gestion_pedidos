@@ -137,9 +137,14 @@ def api_recibir_pedido_web():
     if not numero or not nombre or not isinstance(items_data, list) or not items_data:
         return jsonify({'ok': False, 'error': 'Faltan datos: número, nombre del cliente o productos.'}), 400
 
-    # Si la tienda reintenta el envío, no se duplica
+    origen_id = data.get('id') if isinstance(data.get('id'), int) else None
+
+    # Si la tienda reintenta el envío, no se duplica. Pero si el número coincide con
+    # OTRO pedido de la tienda (distinto id), se rechaza para que no se pierda en silencio.
     existente = PedidoWeb.query.filter_by(origen_numero=numero).first()
     if existente:
+        if existente.origen_id and origen_id and existente.origen_id != origen_id:
+            return jsonify({'ok': False, 'error': f'El número {numero} ya existe para otro pedido web.'}), 409
         return jsonify({'ok': True, 'id': existente.id, 'duplicado': True})
 
     items_validos = []
@@ -160,7 +165,7 @@ def api_recibir_pedido_web():
 
         pedido_web = PedidoWeb(
             origen_numero=numero,
-            origen_id=data.get('id') if isinstance(data.get('id'), int) else None,
+            origen_id=origen_id,
             web_nombre=nombre,
             web_telefono=str(cliente_data.get('telefono') or '').strip()[:100] or None,
             web_direccion=str(cliente_data.get('direccion') or '').strip()[:300] or None,

@@ -2,157 +2,106 @@
 
 {% block title %}Panel de Gerencia{% endblock %}
 
+{% block extra_css %}
+<style>
+    .gp-head { margin-bottom: 1.75rem; }
+    .gp-head h2 { font-weight: 700; margin-bottom: .25rem; }
+    .gp-grupo { margin-bottom: 2rem; }
+    .gp-grupo-titulo {
+        font-size: .78rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+        color: #6c757d; margin-bottom: .75rem; display: flex; align-items: center; gap: .5rem;
+    }
+    .gp-grupo-titulo::after { content: ""; flex: 1; height: 1px; background: #dee2e6; }
+    .gp-acceso {
+        display: flex; align-items: flex-start; gap: .9rem; height: 100%;
+        padding: 1.1rem 1.15rem; background: #fff; border: 1px solid #e5e7eb; border-radius: .9rem;
+        color: inherit; text-decoration: none; position: relative;
+        transition: box-shadow .15s ease, transform .15s ease, border-color .15s ease;
+    }
+    .gp-acceso:hover, .gp-acceso:focus-visible {
+        color: inherit; border-color: var(--gp-color); transform: translateY(-2px);
+        box-shadow: 0 .5rem 1.25rem rgba(0,0,0,.08);
+    }
+    .gp-icono {
+        flex: 0 0 auto; width: 3rem; height: 3rem; border-radius: .75rem;
+        display: flex; align-items: center; justify-content: center; font-size: 1.3rem;
+        color: var(--gp-color); background: var(--gp-fondo);
+    }
+    .gp-texto strong { display: block; font-size: 1.02rem; line-height: 1.25; margin-bottom: .2rem; }
+    .gp-texto span { display: block; font-size: .86rem; color: #6c757d; line-height: 1.35; }
+    .gp-flecha { margin-left: auto; align-self: center; color: #ced4da; transition: color .15s ease; }
+    .gp-acceso:hover .gp-flecha { color: var(--gp-color); }
+    .gp-destacado { background: linear-gradient(135deg, #fffaf0 0%, #fff 70%); border-color: #f5d68a; }
+    .gp-aviso { display: inline-block; margin-top: .4rem; font-size: .75rem; font-weight: 600; }
+
+    .c-oro    { --gp-color: #c88a04; --gp-fondo: #fff4d6; }
+    .c-azul   { --gp-color: #0d6efd; --gp-fondo: #e7f0ff; }
+    .c-naranja{ --gp-color: #e8590c; --gp-fondo: #ffeadb; }
+    .c-verde  { --gp-color: #198754; --gp-fondo: #e3f4ea; }
+    .c-rojo   { --gp-color: #d63345; --gp-fondo: #fde7ea; }
+    .c-celeste{ --gp-color: #0a8fb0; --gp-fondo: #e0f5fa; }
+    .c-violeta{ --gp-color: #6f42c1; --gp-fondo: #efe7fb; }
+    .c-gris   { --gp-color: #495057; --gp-fondo: #eef0f2; }
+</style>
+{% endblock %}
+
 {% block content %}
-<div class="row mb-4">
-    <div class="col">
-        <h2><i class="fas fa-briefcase"></i> Panel de Gerencia</h2>
-        <p class="text-muted">Vista general del negocio</p>
-    </div>
+<div class="gp-head">
+    <h2><i class="fas fa-briefcase text-primary"></i> Panel de Gerencia</h2>
+    <p class="text-muted mb-0">Hola {{ current_user.nombre }}, ¿a dónde querés ir?</p>
 </div>
 
-{% if alertas_stock %}
-<div class="alert alert-warning">
-    <i class="fas fa-exclamation-triangle"></i>
-    <strong>Stock bajo en {{ alertas_stock|length }} materia(s) prima(s):</strong>
-    {{ alertas_stock|map(attribute='nombre')|join(', ') }}
-    <a href="{{ url_for('gerente.materias_primas') }}" class="alert-link ms-2">Ver stock →</a>
+{# Tarjeta de acceso rápido #}
+{% macro acceso(url, icono, color, titulo, descripcion, destacado=false, aviso=none) -%}
+<div class="col-12 col-md-6 col-xl-4">
+    <a href="{{ url }}" class="gp-acceso {{ color }} {{ 'gp-destacado' if destacado }}">
+        <div class="gp-icono"><i class="fas {{ icono }}"></i></div>
+        <div class="gp-texto">
+            <strong>{{ titulo }}</strong>
+            <span>{{ descripcion }}</span>
+            {% if aviso %}<span class="gp-aviso text-danger"><i class="fas fa-exclamation-triangle"></i> {{ aviso }}</span>{% endif %}
+        </div>
+        <i class="fas fa-chevron-right gp-flecha"></i>
+    </a>
 </div>
-{% endif %}
+{%- endmacro %}
 
-<div class="row">
-
-    {# ── Catálogo de productos ── #}
-    <div class="col-md-8 mb-4">
-        <div class="card shadow-sm">
-            <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
-                <h5 class="mb-0">
-                    <i class="fas fa-boxes"></i> Catálogo de Productos
-                    <span class="badge bg-light text-primary ms-2">{{ productos|length }}</span>
-                </h5>
-                <a href="{{ url_for('gerente.formulas') }}" class="btn btn-sm btn-light">
-                    <i class="fas fa-scroll"></i> Gestionar Fórmulas
-                </a>
-            </div>
-            <div class="card-body p-0">
-                {% if productos %}
-                <div class="table-responsive">
-                    <table class="table table-hover mb-0">
-                        <thead class="table-light">
-                            <tr>
-                                <th>Producto</th>
-                                <th class="text-center">Fórmula</th>
-                                <th class="text-center">Acción</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for producto in productos %}
-                            {% set tiene_formula = producto.formulaciones.count() > 0 %}
-                            <tr>
-                                <td>
-                                    <i class="fas fa-circle me-2 {{ 'text-success' if tiene_formula else 'text-secondary' }}"
-                                       style="font-size: 0.5rem; vertical-align: middle;"></i>
-                                    {{ producto.nombre }}
-                                    {% if producto.unidad %}
-                                    <small class="text-muted ms-1">({{ producto.unidad }})</small>
-                                    {% endif %}
-                                </td>
-                                <td class="text-center">
-                                    {% if tiene_formula %}
-                                    <span class="badge bg-success">
-                                        <i class="fas fa-check"></i> {{ producto.formulaciones.count() }} ingrediente(s)
-                                    </span>
-                                    {% else %}
-                                    <span class="badge bg-light text-muted border">Sin fórmula</span>
-                                    {% endif %}
-                                </td>
-                                <td class="text-center">
-                                    <a href="{{ url_for('gerente.editar_formula', producto_id=producto.id) }}"
-                                       class="btn btn-sm {{ 'btn-outline-primary' if tiene_formula else 'btn-outline-secondary' }}">
-                                        <i class="fas fa-edit"></i>
-                                        {{ 'Editar' if tiene_formula else 'Cargar' }}
-                                    </a>
-                                </td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-                {% else %}
-                <div class="text-center text-muted py-4">
-                    <i class="fas fa-inbox fa-2x mb-2"></i>
-                    <p>No hay productos en el catálogo.</p>
-                </div>
-                {% endif %}
-            </div>
-        </div>
+<section class="gp-grupo">
+    <div class="gp-grupo-titulo"><i class="fas fa-coins"></i> Dinero y cobranzas</div>
+    <div class="row g-2 g-md-3">
+        {{ acceso(url_for('gerente.finanzas'), 'fa-chart-line', 'c-oro', 'Finanzas y Ganancias',
+                  'Ingresos, gastos y ganancia del negocio.', destacado=true) }}
+        {{ acceso(url_for('ventas.boletas'), 'fa-file-invoice-dollar', 'c-azul', 'Boletas y Cobros',
+                  'Boletas emitidas, cuentas corrientes y pagos.') }}
+        {{ acceso(url_for('gerente.historial_repartidores'), 'fa-wallet', 'c-naranja', 'Billetera Repartidores',
+                  'Cuánto tenía cada repartidor al cerrar ruta.') }}
+        {{ acceso(url_for('repartidor.resumen') ~ '#clientes', 'fa-clipboard-check', 'c-verde', 'Controlar Transferencias',
+                  'Resumen del repartidor para verificar transferencias.') }}
     </div>
+</section>
 
-    {# ── Accesos rápidos ── #}
-    <div class="col-md-4 mb-4">
-        <div class="card shadow-sm mb-3">
-            <div class="card-header bg-success text-white">
-                <h6 class="mb-0"><i class="fas fa-flask"></i> Accesos rápidos</h6>
-            </div>
-            <div class="list-group list-group-flush">
-                <a href="{{ url_for('gerente.finanzas') }}" class="list-group-item list-group-item-action list-group-item-warning fw-bold">
-                    <i class="fas fa-coins me-2 text-warning"></i> Tablero Financiero y Ganancias
-                </a>
-                <a href="{{ url_for('gerente.stock') }}" class="list-group-item list-group-item-action">
-                    <i class="fas fa-boxes me-2 text-info"></i> Stock e Histórico de Productos
-                </a>
-                <a href="{{ url_for('gerente.materias_primas') }}" class="list-group-item list-group-item-action">
-                    <i class="fas fa-vials me-2 text-success"></i> Materias Primas
-                </a>
-                <a href="{{ url_for('gerente.formulas') }}" class="list-group-item list-group-item-action">
-                    <i class="fas fa-scroll me-2 text-primary"></i> Fórmulas de Productos
-                </a>
-                <a href="{{ url_for('gerente.nueva_materia_prima') }}" class="list-group-item list-group-item-action">
-                    <i class="fas fa-plus-circle me-2 text-warning"></i> Nueva Materia Prima
-                </a>
-                <a href="{{ url_for('administracion.produccion') }}" class="list-group-item list-group-item-action">
-                    <i class="fas fa-industry me-2 text-danger"></i> Producción Diaria
-                </a>
-                <a href="{{ url_for('gerente.historial_repartidores') }}" class="list-group-item list-group-item-action">
-                    <i class="fas fa-wallet me-2" style="color: #fd7e14;"></i> Billetera Repartidores
-                </a>
-                <a href="{{ url_for('ventas.boletas') }}" class="list-group-item list-group-item-action">
-                    <i class="fas fa-file-invoice-dollar me-2 text-primary"></i> Boletas y Cobros
-                </a>
-                <a href="{{ url_for('repartidor.resumen') }}#clientes" class="list-group-item list-group-item-action">
-                    <i class="fas fa-clipboard-check me-2 text-success"></i> Resumen Repartidor (Controlar Transferencias)
-                </a>
-            </div>
-        </div>
-
-        {# Resumen estado fórmulas #}
-        {% set con_formula = productos|selectattr('formulaciones')|list|length %}
-        <div class="card shadow-sm">
-            <div class="card-body">
-                <h6 class="text-muted mb-3"><i class="fas fa-chart-pie"></i> Estado de Fórmulas</h6>
-                {% set total = productos|length %}
-                {% set con_formula = namespace(count=0) %}
-                {% for p in productos %}
-                    {% if p.formulaciones.count() > 0 %}
-                        {% set con_formula.count = con_formula.count + 1 %}
-                    {% endif %}
-                {% endfor %}
-                <div class="d-flex justify-content-between mb-1">
-                    <small>Con fórmula</small>
-                    <strong class="text-success">{{ con_formula.count }}</strong>
-                </div>
-                <div class="d-flex justify-content-between mb-2">
-                    <small>Sin fórmula</small>
-                    <strong class="text-muted">{{ total - con_formula.count }}</strong>
-                </div>
-                {% if total > 0 %}
-                <div class="progress" style="height: 8px;">
-                    <div class="progress-bar bg-success" style="width: {{ (con_formula.count / total * 100)|round }}%"></div>
-                </div>
-                <small class="text-muted">{{ (con_formula.count / total * 100)|round }}% completado</small>
-                {% endif %}
-            </div>
-        </div>
+<section class="gp-grupo">
+    <div class="gp-grupo-titulo"><i class="fas fa-industry"></i> Producción y stock</div>
+    <div class="row g-2 g-md-3">
+        {{ acceso(url_for('administracion.produccion'), 'fa-industry', 'c-rojo', 'Producción Diaria',
+                  'Cargar y ver lo que se fabrica cada día.') }}
+        {{ acceso(url_for('gerente.stock'), 'fa-boxes', 'c-celeste', 'Stock de Productos',
+                  'Stock actual e historial de cada producto.') }}
+        {{ acceso(url_for('gerente.materias_primas'), 'fa-vials', 'c-verde', 'Materias Primas',
+                  'Stock, ingresos y movimientos de materias primas.',
+                  aviso=(mp_stock_bajo ~ ' con stock bajo') if mp_stock_bajo else none) }}
+        {{ acceso(url_for('gerente.nueva_materia_prima'), 'fa-plus', 'c-gris', 'Nueva Materia Prima',
+                  'Dar de alta una materia prima.') }}
+        {{ acceso(url_for('gerente.formulas'), 'fa-scroll', 'c-violeta', 'Fórmulas de Productos',
+                  'Qué materias primas lleva cada producto.') }}
     </div>
+</section>
 
-</div>
+<section class="gp-grupo">
+    <div class="gp-grupo-titulo"><i class="fas fa-users"></i> Personal</div>
+    <div class="row g-2 g-md-3">
+        {{ acceso(url_for('administracion.personal'), 'fa-user-clock', 'c-azul', 'Personal y Horarios',
+                  'Asistencia diaria y banco de horas.') }}
+    </div>
+</section>
 {% endblock %}

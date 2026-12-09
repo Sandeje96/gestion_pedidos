@@ -68,22 +68,16 @@ def gerente_o_admin_requerido(f):
 @gerente_requerido
 def dashboard():
     """
-    Panel principal de Gerencia.
-    Muestra el catálogo completo de productos (mismo que gestiona administración),
-    desde donde el gerente identifica cuáles son fabricados internamente y les asigna fórmula.
+    Panel principal de Gerencia: accesos rápidos a todas las secciones,
+    agrupados por área. Solo calcula un dato: cuántas materias primas tienen stock bajo.
     """
-    # Catálogo completo de productos disponibles (misma fuente que administración)
-    productos_lista = Producto.query.filter_by(disponible=True).order_by(Producto.nombre).all()
-
-    # Alertas de stock bajo en materias primas
     mp_todas = MateriaPrima.query.filter_by(activo=True).all()
-    alertas_stock = [mp for mp in mp_todas if mp.stock_bajo]
+    mp_stock_bajo = sum(1 for mp in mp_todas if mp.stock_bajo)
 
     return render_template(
         'gerente/dashboard.html',
         title='Panel de Gerencia',
-        productos=productos_lista,
-        alertas_stock=alertas_stock
+        mp_stock_bajo=mp_stock_bajo
     )
 
 

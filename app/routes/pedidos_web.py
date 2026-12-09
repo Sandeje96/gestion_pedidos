@@ -102,12 +102,10 @@ def _hora_arg(dt):
 
 @pedidos_web_bp.app_context_processor
 def _contador_pedidos_web():
-    """Cantidad de pedidos web pendientes de gestionar (para el menú de VENTAS)."""
+    """Cantidad de pedidos web NUEVOS (que VENTAS todavía no guardó) para el aviso del menú."""
     try:
         if current_user.is_authenticated and current_user.es_vendedor():
-            pendientes = PedidoWeb.query.filter(
-                PedidoWeb.estado.in_(['nuevo', 'en_preparacion', 'proforma_lista'])
-            ).count()
+            pendientes = PedidoWeb.query.filter_by(estado='nuevo').count()
             return {'pedidos_web_pendientes': pendientes}
     except Exception:
         db.session.rollback()

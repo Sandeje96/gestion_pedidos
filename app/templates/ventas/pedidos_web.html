@@ -70,6 +70,9 @@
                         {% elif pw.estado == 'proforma_lista' %}<span class="badge bg-primary">Proforma lista · esperando OK del cliente</span>
                         {% elif pw.estado == 'enviado_fabrica' %}<span class="badge bg-success">Enviado a Fábrica</span>
                         {% else %}<span class="badge bg-secondary">Descartado</span>{% endif %}
+                        {% if pw.editable %}
+                        <div class="small text-danger mt-1"><i class="fas fa-industry"></i> Aún no pasó a Fábrica</div>
+                        {% endif %}
                     </td>
                     <td class="text-end">
                         <a href="{{ url_for('pedidos_web.detalle', pedido_web_id=pw.id) }}" class="btn btn-sm btn-outline-primary">

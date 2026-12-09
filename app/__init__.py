@@ -54,6 +54,7 @@ def create_app(config_name='development'):
     from app.routes.administracion import administracion_bp
     from app.routes.repartidor import repartidor_bp
     from app.routes.gerente import gerente_bp
+    from app.routes.pedidos_web import pedidos_web_bp
     
     app.register_blueprint(auth_bp, url_prefix='/auth')
     app.register_blueprint(ventas_bp, url_prefix='/ventas')
@@ -62,6 +63,7 @@ def create_app(config_name='development'):
     app.register_blueprint(administracion_bp, url_prefix='/administracion')
     app.register_blueprint(repartidor_bp, url_prefix='/repartidor')
     app.register_blueprint(gerente_bp, url_prefix='/gerente')
+    app.register_blueprint(pedidos_web_bp)  # API /api/pedidos-web y panel /ventas/pedidos-web
     
     # Ruta principal (redirecciona segun el rol del usuario)
     from flask import redirect, url_for
@@ -104,6 +106,7 @@ def create_app(config_name='development'):
         from app.models.formulacion_materia_prima import FormulacionMateriaPrima  # noqa
         from app.models.cierre_ruta import CierreRuta              # noqa
         from app.models.personal import Personal, RegistroAsistencia  # noqa
+        from app.models.pedido_web import PedidoWeb, PedidoWebItem  # noqa  (pedidos de la tienda online)
         db.create_all()
         
         # Migraciones automáticas de base de datos para producción (PostgreSQL) y local (SQLite)

@@ -1,0 +1,374 @@
+{% extends "base.html" %}
+
+{% block extra_css %}
+<style>
+  .pw-item-sin-stock td { background: #f8f9fa; }
+  .pw-item-sin-stock .pw-campo { opacity: .45; }
+  .pw-litros-dif { color: #b45309; font-weight: 600; }
+  .pw-card-title { font-size: .8rem; letter-spacing: .04em; text-transform: uppercase; color: #6c757d; font-weight: 700; }
+  .pw-table td, .pw-table th { vertical-align: middle; }
+  .pw-table .form-control, .pw-table .form-select { min-width: 90px; }
+  @media (max-width: 767.98px) {
+    .pw-table thead { display: none; }
+    .pw-table tr { display: block; border-bottom: 2px solid #dee2e6; padding: .5rem 0; }
+    .pw-table td { display: block; border: 0; padding: .25rem .5rem; }
+    .pw-table td[data-label]::before { content: attr(data-label); display: block; font-size: .75rem; color: #6c757d; font-weight: 600; }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+{% set editable = pw.editable %}
+
+<div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+    <div>
+        <a href="{{ url_for('pedidos_web.lista') }}" class="btn btn-sm btn-outline-secondary mb-2">
+            <i class="fas fa-arrow-left"></i> Pedidos Web
+        </a>
+        <h2 class="mb-1">
+            Pedido web <span class="text-primary">{{ pw.origen_numero }}</span>
+            {% if pw.estado == 'nuevo' %}<span class="badge bg-warning text-dark fs-6 align-middle">Nuevo</span>
+            {% elif pw.estado == 'en_preparacion' %}<span class="badge bg-info text-dark fs-6 align-middle">En preparación</span>
+            {% elif pw.estado == 'proforma_lista' %}<span class="badge bg-primary fs-6 align-middle">Proforma lista</span>
+            {% elif pw.estado == 'enviado_fabrica' %}<span class="badge bg-success fs-6 align-middle">Enviado a Fábrica</span>
+            {% else %}<span class="badge bg-secondary fs-6 align-middle">Descartado</span>{% endif %}
+        </h2>
+        <div class="small text-muted">
+            Recibido el {{ hora_arg(pw.fecha_recibido).strftime('%d/%m/%Y a las %H:%M') }}
+            {% if pw.fecha_proforma %} · Proforma descargada el {{ hora_arg(pw.fecha_proforma).strftime('%d/%m/%Y %H:%M') }}{% endif %}
+            {% if pw.fecha_enviado_fabrica %} · Enviado a Fábrica el {{ hora_arg(pw.fecha_enviado_fabrica).strftime('%d/%m/%Y %H:%M') }}{% endif %}
+            {% if pw.gestionado_por %} · Gestionado por {{ pw.gestionado_por.nombre }}{% endif %}
+        </div>
+    </div>
+    {% if not editable and pw.estado == 'enviado_fabrica' %}
+    <a href="{{ url_for('pedidos_web.proforma_pdf', pedido_web_id=pw.id) }}" class="btn btn-outline-primary">
+        <i class="fas fa-file-pdf"></i> Descargar proforma
+    </a>
+    {% endif %}
+</div>
+
+{% if pw.estado == 'enviado_fabrica' %}
+<div class="alert alert-success">
+    <i class="fas fa-check-circle"></i> Este pedido ya se pasó a Fábrica. Lo podés seguir desde el Panel de Ventas como cualquier otro pedido del cliente.
+</div>
+{% elif pw.estado == 'descartado' %}
+<div class="alert alert-secondary d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <span><i class="fas fa-ban"></i> Este pedido web está descartado.</span>
+    <form method="POST" class="m-0">
+        <input type="hidden" name="accion" value="reabrir">
+        <button class="btn btn-sm btn-outline-dark">Reabrir</button>
+    </form>
+</div>
+{% endif %}
+
+<form method="POST" id="formPedidoWeb">
+<div class="row g-3 mb-3">
+    <!-- Datos que escribió el cliente -->
+    <div class="col-lg-5">
+        <div class="card shadow-sm h-100">
+            <div class="card-body">
+                <div class="pw-card-title mb-2"><i class="fas fa-globe"></i> Datos que cargó el cliente en la web</div>
+                <div class="fs-5 fw-bold">{{ pw.web_nombre }}</div>
+                {% if pw.web_telefono %}
+                <div class="mt-1">
+                    <i class="fas fa-phone text-muted"></i> {{ pw.web_telefono }}
+                    <a class="btn btn-sm btn-outline-success py-0 ms-1" target="_blank"
+                       href="https://wa.me/{{ pw.web_telefono|replace('+','')|replace(' ','')|replace('-','') }}">
+                        <i class="fab fa-whatsapp"></i> WhatsApp
+                    </a>
+                </div>
+                {% endif %}
+                {% if pw.web_direccion %}<div class="mt-1"><i class="fas fa-map-marker-alt text-muted"></i> {{ pw.web_direccion }}{% if pw.web_ciudad %} ({{ pw.web_ciudad }}){% endif %}</div>{% endif %}
+                {% if pw.web_notas %}
+                <div class="mt-2 p-2 bg-light border rounded small"><i class="fas fa-sticky-note text-muted"></i> {{ pw.web_notas }}</div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Cliente del sistema -->
+    <div class="col-lg-7">
+        <div class="card shadow-sm h-100">
+            <div class="card-body">
+                <div class="pw-card-title mb-2"><i class="fas fa-user-check"></i> Cliente del sistema</div>
+
+                {% if editable %}
+                {% if pw.cliente_sugerido and not pw.cliente_id %}
+                <div class="alert alert-warning py-2 d-flex justify-content-between align-items-center flex-wrap gap-2" id="avisoSugerido">
+                    <span><i class="fas fa-lightbulb"></i> Por el teléfono podría ser <strong>{{ pw.cliente_sugerido.nombre }}</strong> ({{ pw.cliente_sugerido.ruta }}).</span>
+                    <button type="button" class="btn btn-sm btn-warning" onclick="elegirCliente({{ pw.cliente_sugerido.id }})">Usar este cliente</button>
+                </div>
+                {% endif %}
+
+                <input type="text" class="form-control form-control-sm mb-2" id="filtroClientes"
+                       placeholder="Buscar cliente por nombre o ruta..." autocomplete="off">
+                <select name="cliente_id" id="selectCliente" class="form-select" size="1">
+                    <option value="">— Elegir el cliente al que corresponde este pedido —</option>
+                    {% for c in clientes %}
+                    <option value="{{ c.id }}" {% if pw.cliente_id == c.id %}selected{% endif %}>{{ c.nombre }} · {{ c.ruta }}{% if c.telefono %} · {{ c.telefono }}{% endif %}</option>
+                    {% endfor %}
+                </select>
+                <div class="small text-muted mt-2">
+                    ¿No está en el sistema?
+                    <a href="#crearCliente" data-bs-toggle="collapse">Crear un cliente nuevo con estos datos</a>
+                </div>
+                {% else %}
+                {% if pw.cliente %}
+                <div class="fs-5 fw-bold">{{ pw.cliente.nombre }}</div>
+                <div class="text-muted">{{ pw.cliente.ruta }}{% if pw.cliente.telefono %} · {{ pw.cliente.telefono }}{% endif %}</div>
+                {% else %}
+                <span class="text-muted">Sin asociar</span>
+                {% endif %}
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Productos -->
+<div class="card shadow-sm mb-3">
+    <div class="card-body">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+            <div class="pw-card-title"><i class="fas fa-boxes"></i> Productos pedidos</div>
+            <div class="small text-muted">Elegí la presentación, la cantidad de envases y el monto de cada producto. Si no hay stock, marcalo como <strong>Sin stock</strong>: figura así en la proforma y no pasa a Fábrica.</div>
+        </div>
+        <div class="table-responsive">
+        <table class="table pw-table mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Pidió en la web</th>
+                    <th style="min-width: 220px;">Producto del sistema</th>
+                    <th>Presentación</th>
+                    <th style="width: 110px;">Envases</th>
+                    <th class="text-end">Litros</th>
+                    <th style="width: 150px;">Monto ($)</th>
+                    <th class="text-center">Sin stock</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for item in pw.items %}
+            <tr class="pw-item {% if item.sin_stock %}pw-item-sin-stock{% endif %}" data-litros-pedidos="{{ item.litros_pedidos }}">
+                <td data-label="Pidió en la web">
+                    <div class="fw-semibold">{{ item.producto_nombre_web }}</div>
+                    <div class="small text-muted">{{ item.litros_pedidos }} litros</div>
+                    {% if item.pedido_id %}<div class="small text-success"><i class="fas fa-industry"></i> Pedido #{{ item.pedido_id }} en Fábrica</div>{% endif %}
+                </td>
+                <td data-label="Producto del sistema" class="pw-campo">
+                    <select name="item_{{ item.id }}_producto_id" class="form-select form-select-sm" {% if not editable %}disabled{% endif %}>
+                        <option value="">— Elegir —</option>
+                        {% for p in productos %}
+                        <option value="{{ p.id }}" {% if item.producto_id == p.id %}selected{% endif %}>{{ p.nombre }}</option>
+                        {% endfor %}
+                    </select>
+                </td>
+                <td data-label="Presentación" class="pw-campo">
+                    <select name="item_{{ item.id }}_presentacion" class="form-select form-select-sm pw-presentacion" {% if not editable %}disabled{% endif %}>
+                        <option value="">— Elegir —</option>
+                        {% for clave, nombre in presentaciones.items() %}
+                        <option value="{{ clave }}" data-litros="{{ litros_por_presentacion[clave] }}" {% if item.presentacion == clave %}selected{% endif %}>{{ nombre }}</option>
+                        {% endfor %}
+                    </select>
+                </td>
+                <td data-label="Envases" class="pw-campo">
+                    <input type="text" inputmode="decimal" name="item_{{ item.id }}_envases" class="form-control form-control-sm pw-envases"
+                           value="{{ ('%g' % item.cantidad_envases) if item.cantidad_envases is not none else '' }}" {% if not editable %}disabled{% endif %}>
+                </td>
+                <td data-label="Litros" class="text-end pw-campo">
+                    <span class="pw-litros">{{ ('%g' % item.litros_finales) if item.litros_finales is not none else '—' }}</span>
+                </td>
+                <td data-label="Monto ($)" class="pw-campo">
+                    <input type="text" inputmode="decimal" name="item_{{ item.id }}_monto" class="form-control form-control-sm pw-monto"
+                           placeholder="Ej: 45.000" value="{{ ('%.2f' % item.monto)|replace('.', ',') if item.monto is not none else '' }}" {% if not editable %}disabled{% endif %}>
+                </td>
+                <td data-label="Sin stock" class="text-center">
+                    <div class="form-check form-switch d-inline-block">
+                        <input class="form-check-input pw-sin-stock" type="checkbox" name="item_{{ item.id }}_sin_stock"
+                               {% if item.sin_stock %}checked{% endif %} {% if not editable %}disabled{% endif %}>
+                    </div>
+                </td>
+            </tr>
+            {% endfor %}
+            </tbody>
+            <tfoot>
+                <tr class="table-light">
+                    <td colspan="5" class="text-end fw-bold">TOTAL (sin los productos sin stock)</td>
+                    <td colspan="2" class="fw-bold fs-5 text-success" id="pwTotal">$ {{ '{:,.2f}'.format(pw.total)|replace(',', 'X')|replace('.', ',')|replace('X', '.') }}</td>
+                </tr>
+            </tfoot>
+        </table>
+        </div>
+
+        <div class="mt-3">
+            <label class="form-label small fw-bold" for="notasProforma">Nota para la proforma (opcional)</label>
+            <textarea name="notas_proforma" id="notasProforma" rows="2" class="form-control"
+                      placeholder="Ej: Precios con IVA incluido. Entrega el jueves." {% if not editable %}disabled{% endif %}>{{ pw.notas_proforma or '' }}</textarea>
+        </div>
+    </div>
+</div>
+
+{% if editable %}
+{% if faltantes %}
+<div class="alert alert-info small">
+    <strong><i class="fas fa-list-check"></i> Para la proforma falta:</strong>
+    <ul class="mb-0 mt-1">{% for f in faltantes %}<li>{{ f }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+<div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-4">
+    <button type="submit" name="accion" value="descartar" class="btn btn-outline-danger"
+            onclick="return confirm('¿Descartar este pedido web? No se envía nada a Fábrica.')">
+        <i class="fas fa-ban"></i> Descartar
+    </button>
+    <div class="d-flex flex-wrap gap-2">
+        <button type="submit" name="accion" value="guardar" class="btn btn-outline-secondary">
+            <i class="fas fa-save"></i> Guardar
+        </button>
+        <button type="submit" name="accion" value="proforma" class="btn btn-primary">
+            <i class="fas fa-file-pdf"></i> Descargar proforma
+        </button>
+        <button type="submit" name="accion" value="fabrica" class="btn btn-success"
+                onclick="return confirm('¿Pasar este pedido a Fábrica? Se crean los pedidos de los productos con stock y ya no se puede editar.')">
+            <i class="fas fa-industry"></i> Pasar a Fábrica
+        </button>
+    </div>
+</div>
+{% endif %}
+</form>
+
+{% if editable %}
+<!-- Crear cliente nuevo (formulario aparte) -->
+<div class="collapse mb-4" id="crearCliente">
+    <div class="card border-primary">
+        <div class="card-body">
+            <div class="pw-card-title mb-2"><i class="fas fa-user-plus"></i> Crear cliente nuevo y asociarlo</div>
+            <form method="POST" action="{{ url_for('pedidos_web.crear_cliente', pedido_web_id=pw.id) }}" class="row g-2">
+                <div class="col-md-4">
+                    <label class="form-label small">Nombre *</label>
+                    <input name="nombre" class="form-control" value="{{ pw.web_nombre }}" required>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small">Teléfono</label>
+                    <input name="telefono" class="form-control" value="{{ pw.web_telefono or '' }}">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small">Dirección</label>
+                    <input name="direccion" class="form-control" value="{{ pw.web_direccion or '' }}">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small">Ruta *</label>
+                    <select name="ruta" class="form-select" required>
+                        <option value="">Elegir...</option>
+                        {% for r in rutas %}<option value="{{ r }}">{{ r }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="col-12 text-end">
+                    <button class="btn btn-primary"><i class="fas fa-user-plus"></i> Crear y asociar</button>
+                </div>
+            </form>
+            <div class="small text-muted mt-2">Ojo: si hay cambios sin guardar en los productos, guardalos antes de crear el cliente.</div>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    // Formato argentino: 1.234,50
+    function aNumero(txt) {
+        txt = (txt || '').toString().trim().replace(/\$|\s/g, '');
+        if (!txt) return null;
+        if (txt.indexOf(',') !== -1) txt = txt.replace(/\./g, '').replace(',', '.');
+        else if (/^\d{1,3}(\.\d{3})+$/.test(txt)) txt = txt.replace(/\./g, '');  // 45.000 = cuarenta y cinco mil
+        var n = parseFloat(txt);
+        return isNaN(n) ? null : n;
+    }
+    function formatear(n) {
+        return n.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function actualizarFila(fila) {
+        var sel = fila.querySelector('.pw-presentacion');
+        var env = fila.querySelector('.pw-envases');
+        var out = fila.querySelector('.pw-litros');
+        var factor = sel && sel.selectedOptions[0] ? parseFloat(sel.selectedOptions[0].dataset.litros) : NaN;
+        var envases = aNumero(env.value);
+        var pedidos = parseFloat(fila.dataset.litrosPedidos);
+        if (!isNaN(factor) && envases !== null) {
+            var litros = Math.round(envases * factor * 100) / 100;
+            out.textContent = litros.toLocaleString('es-AR');
+            out.classList.toggle('pw-litros-dif', Math.abs(litros - pedidos) > 0.001);
+            out.title = Math.abs(litros - pedidos) > 0.001 ? 'Distinto a lo que pidió el cliente (' + pedidos + ' L)' : '';
+        } else {
+            out.textContent = '—';
+            out.classList.remove('pw-litros-dif');
+        }
+        fila.classList.toggle('pw-item-sin-stock', fila.querySelector('.pw-sin-stock').checked);
+    }
+
+    function actualizarTotal() {
+        var total = 0;
+        document.querySelectorAll('tr.pw-item').forEach(function (fila) {
+            if (fila.querySelector('.pw-sin-stock').checked) return;
+            var m = aNumero(fila.querySelector('.pw-monto').value);
+            if (m !== null) total += m;
+        });
+        var el = document.getElementById('pwTotal');
+        if (el) el.textContent = '$ ' + formatear(total);
+    }
+
+    document.querySelectorAll('tr.pw-item').forEach(function (fila) {
+        var sel = fila.querySelector('.pw-presentacion');
+        var env = fila.querySelector('.pw-envases');
+        sel.addEventListener('change', function () {
+            // Sugerir la cantidad de envases según los litros que pidió el cliente
+            var factor = sel.selectedOptions[0] ? parseFloat(sel.selectedOptions[0].dataset.litros) : NaN;
+            if (!isNaN(factor) && factor > 0) {
+                var sugerido = Math.round(parseFloat(fila.dataset.litrosPedidos) / factor * 100) / 100;
+                env.value = sugerido.toString().replace('.', ',');
+            }
+            actualizarFila(fila);
+        });
+        env.addEventListener('input', function () { actualizarFila(fila); });
+        fila.querySelector('.pw-monto').addEventListener('input', actualizarTotal);
+        fila.querySelector('.pw-sin-stock').addEventListener('change', function () { actualizarFila(fila); actualizarTotal(); });
+        actualizarFila(fila);
+    });
+
+    // Buscador de clientes
+    var filtro = document.getElementById('filtroClientes');
+    var select = document.getElementById('selectCliente');
+    if (filtro && select) {
+        var opciones = Array.prototype.slice.call(select.options, 1).map(function (o) {
+            return { value: o.value, text: o.text, selected: o.selected };
+        });
+        filtro.addEventListener('input', function () {
+            var q = filtro.value.toLowerCase().trim();
+            var actual = select.value;
+            while (select.options.length > 1) select.remove(1);
+            opciones.forEach(function (o) {
+                if (!q || o.text.toLowerCase().indexOf(q) !== -1 || o.value === actual) {
+                    var op = new Option(o.text, o.value, false, o.value === actual);
+                    select.add(op);
+                }
+            });
+            select.size = q ? Math.min(8, select.options.length) : 1;
+        });
+        select.addEventListener('change', function () { select.size = 1; });
+    }
+    window.elegirCliente = function (id) {
+        if (!select) return;
+        select.value = String(id);
+        select.dispatchEvent(new Event('change'));
+        var aviso = document.getElementById('avisoSugerido');
+        if (aviso) aviso.remove();
+    };
+
+    {% if descargar %}
+    // Proforma lista: se descarga automáticamente
+    window.location.href = "{{ url_for('pedidos_web.proforma_pdf', pedido_web_id=pw.id) }}";
+    {% endif %}
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <div>
+        <h2 class="mb-1"><i class="fas fa-globe text-primary"></i> Pedidos Web</h2>
+        <p class="text-muted mb-0 small">
+            Pedidos que llegan desde la tienda online. Revisalos, armá la proforma y recién después pasalos a Fábrica.
+        </p>
+    </div>
+</div>
+
+<ul class="nav nav-pills mb-3 flex-wrap gap-1">
+    <li class="nav-item">
+        <a class="nav-link {% if filtro == 'pendientes' %}active{% endif %}" href="{{ url_for('pedidos_web.lista', estado='pendientes') }}">
+            Por gestionar <span class="badge bg-warning text-dark">{{ contadores.pendientes }}</span>
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if filtro == 'enviado_fabrica' %}active{% endif %}" href="{{ url_for('pedidos_web.lista', estado='enviado_fabrica') }}">
+            Enviados a Fábrica <span class="badge bg-success">{{ contadores.enviado_fabrica }}</span>
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if filtro == 'descartado' %}active{% endif %}" href="{{ url_for('pedidos_web.lista', estado='descartado') }}">
+            Descartados <span class="badge bg-secondary">{{ contadores.descartado }}</span>
+        </a>
+    </li>
+</ul>
+
+{% if pedidos %}
+<div class="card shadow-sm">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>N° web</th>
+                    <th>Recibido</th>
+                    <th>Cliente (según la web)</th>
+                    <th>Cliente del sistema</th>
+                    <th class="text-center">Productos</th>
+                    <th class="text-end">Litros</th>
+                    <th>Estado</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for pw in pedidos %}
+                <tr>
+                    <td class="fw-bold">{{ pw.origen_numero }}</td>
+                    <td class="small text-nowrap">{{ hora_arg(pw.fecha_recibido).strftime('%d/%m/%Y %H:%M') }}</td>
+                    <td>
+                        <div class="fw-semibold">{{ pw.web_nombre }}</div>
+                        <div class="small text-muted">{{ pw.web_telefono or '' }}</div>
+                    </td>
+                    <td>
+                        {% if pw.cliente %}
+                        <span class="badge bg-primary-subtle text-primary border">{{ pw.cliente.nombre }} · {{ pw.cliente.ruta }}</span>
+                        {% elif pw.cliente_sugerido %}
+                        <span class="small text-muted"><i class="fas fa-lightbulb text-warning"></i> ¿{{ pw.cliente_sugerido.nombre }}?</span>
+                        {% else %}
+                        <span class="small text-muted">Sin asociar</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-center">{{ pw.items|length }}</td>
+                    <td class="text-end">{{ pw.litros_pedidos }} L</td>
+                    <td>
+                        {% if pw.estado == 'nuevo' %}<span class="badge bg-warning text-dark">Nuevo</span>
+                        {% elif pw.estado == 'en_preparacion' %}<span class="badge bg-info text-dark">En preparación</span>
+                        {% elif pw.estado == 'proforma_lista' %}<span class="badge bg-primary">Proforma lista</span>
+                        {% elif pw.estado == 'enviado_fabrica' %}<span class="badge bg-success">Enviado a Fábrica</span>
+                        {% else %}<span class="badge bg-secondary">Descartado</span>{% endif %}
+                    </td>
+                    <td class="text-end">
+                        <a href="{{ url_for('pedidos_web.detalle', pedido_web_id=pw.id) }}" class="btn btn-sm btn-outline-primary">
+                            {% if pw.editable %}<i class="fas fa-pen"></i> Gestionar{% else %}<i class="fas fa-eye"></i> Ver{% endif %}
+                        </a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% else %}
+<div class="text-center text-muted py-5">
+    <i class="fas fa-inbox fa-3x mb-3"></i>
+    <p class="mb-0">No hay pedidos web en esta sección.</p>
+</div>
+{% endif %}
+{% endblock %}

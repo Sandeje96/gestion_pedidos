@@ -221,6 +221,7 @@ def lista():
             PedidoWeb.estado.in_(['nuevo', 'en_preparacion', 'proforma_lista'])).count(),
         'enviado_fabrica': PedidoWeb.query.filter_by(estado='enviado_fabrica').count(),
         'descartado': PedidoWeb.query.filter_by(estado='descartado').count(),
+        'nuevos': PedidoWeb.query.filter_by(estado='nuevo').count(),
     }
 
     return render_template(

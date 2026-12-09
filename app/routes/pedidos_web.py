@@ -409,6 +409,54 @@ def _pasar_a_fabrica(pedido_web):
     return redirect(url_for('pedidos_web.lista'))
 
 
+@pedidos_web_bp.route('/ventas/pedidos-web/<int:pedido_web_id>/eliminar', methods=['POST'])
+@vendedor_requerido
+def eliminar(pedido_web_id):
+    """Elimina definitivamente un pedido web (útil para borrar pruebas).
+
+    Si ya se pasó a Fábrica y se marca 'tambien_fabrica', también se borran los pedidos
+    de Fábrica que creó, pero solo los que siguen pendientes (sin empezar y sin archivar).
+    Los que Fábrica ya empezó o archivó no se tocan.
+    """
+    pedido_web = PedidoWeb.query.get_or_404(pedido_web_id)
+    numero = pedido_web.origen_numero
+    volver = request.form.get('volver') or 'pendientes'
+
+    pedidos_fabrica = [i.pedido for i in pedido_web.items if i.pedido is not None]
+    borrar_fabrica = request.form.get('tambien_fabrica') == '1'
+    borrados, conservados = [], []
+    if borrar_fabrica:
+        for pedido in pedidos_fabrica:
+            if pedido.estado == 'pendiente' and not pedido.archivado:
+                borrados.append((pedido.id, pedido.cliente_id))
+            else:
+                conservados.append(pedido)
+
+    db.session.delete(pedido_web)
+    db.session.flush()
+    for pedido_id, _ in borrados:
+        pedido = db.session.get(Pedido, pedido_id)
+        if pedido is not None:
+            db.session.delete(pedido)
+    db.session.commit()
+
+    for pedido_id, cliente_id in borrados:
+        socketio.emit('pedido_eliminado', {'pedido_id': pedido_id, 'cliente_id': cliente_id}, namespace='/')
+
+    msg = f'Pedido web {numero} eliminado.'
+    if borrados:
+        msg += f' También se borraron {len(borrados)} pedido(s) de Fábrica.'
+    elif pedidos_fabrica and not borrar_fabrica:
+        msg += f' Los {len(pedidos_fabrica)} pedido(s) que ya estaban en Fábrica siguen en el Panel de Ventas.'
+    if conservados:
+        msg += (f' {len(conservados)} pedido(s) de Fábrica NO se borraron porque Fábrica ya los empezó o archivó; '
+                'si hace falta, eliminalos desde el Panel de Ventas.')
+    flash(msg, 'warning' if conservados else 'success')
+    if volver not in ('pendientes', 'enviado_fabrica', 'descartado'):
+        volver = 'pendientes'
+    return redirect(url_for('pedidos_web.lista', estado=volver))
+
+
 @pedidos_web_bp.route('/ventas/pedidos-web/<int:pedido_web_id>/crear-cliente', methods=['POST'])
 @vendedor_requerido
 def crear_cliente(pedido_web_id):

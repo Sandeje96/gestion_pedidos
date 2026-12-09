@@ -270,6 +270,28 @@
     </div>
 </div>
 {% endif %}
+
+<!-- Eliminar definitivamente (para pruebas o pedidos que no corresponden) -->
+{% set de_fabrica = pw.items|selectattr('pedido')|list %}
+<div class="border border-danger-subtle rounded p-3 mb-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div class="small text-muted">
+        <strong class="text-danger"><i class="fas fa-trash"></i> Eliminar pedido web</strong><br>
+        Lo borra definitivamente de Gestión de Pedidos (en la tienda queda registrado). No se puede deshacer.
+    </div>
+    <form method="POST" action="{{ url_for('pedidos_web.eliminar', pedido_web_id=pw.id) }}" class="m-0 d-flex flex-wrap align-items-center gap-3"
+          onsubmit="return confirm({{ ('¿Eliminar definitivamente el pedido web ' ~ pw.origen_numero ~ '? No se puede deshacer.')|tojson|forceescape }})">
+        <input type="hidden" name="volver" value="{{ 'enviado_fabrica' if pw.estado == 'enviado_fabrica' else ('descartado' if pw.estado == 'descartado' else 'pendientes') }}">
+        {% if de_fabrica %}
+        <div class="form-check m-0">
+            <input class="form-check-input" type="checkbox" name="tambien_fabrica" value="1" id="tambienFabrica" checked>
+            <label class="form-check-label small" for="tambienFabrica">
+                También borrar sus {{ de_fabrica|length }} pedido(s) de Fábrica (solo los que siguen pendientes)
+            </label>
+        </div>
+        {% endif %}
+        <button class="btn btn-outline-danger"><i class="fas fa-trash"></i> Eliminar</button>
+    </form>
+</div>
 {% endblock %}
 
 {% block extra_js %}

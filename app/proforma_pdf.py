@@ -3,7 +3,7 @@
 Generación de la proforma en PDF para los pedidos web.
 
 Incluye el logo de MUNDOLIMP, los datos del cliente, el detalle de productos con su
-monto y el total. Los productos sin stock figuran como "Sin stock" y no suman al total.
+precio por litro, monto y el total. Los productos sin stock figuran como "Sin stock" y no suman al total.
 """
 
 import io
@@ -137,6 +137,7 @@ def generar_proforma_pdf(pedido_web):
         Paragraph('PRESENTACIÓN', encabezado),
         Paragraph('ENVASES', encabezado_der),
         Paragraph('LITROS', encabezado_der),
+        Paragraph('$ x LITRO', encabezado_der),
         Paragraph('IMPORTE', encabezado_der),
     ]]
     estilos_tabla = [
@@ -148,14 +149,15 @@ def generar_proforma_pdf(pedido_web):
     ]
 
     hay_sin_stock = False
-    for i, item in enumerate(pedido_web.items, start=1):
+    for i, item in enumerate(pedido_web.items_ordenados, start=1):
         if item.sin_stock:
             hay_sin_stock = True
             filas.append([
                 _p(item.nombre_mostrado, celda_gris),
                 _p(item.presentacion_nombre or '—', celda_gris),
                 _p('—', celda_gris_der),
-                _p(f'{item.litros_pedidos}', celda_gris_der),
+                _p(_numero(item.litros_finales) if item.litros_finales else f'{item.litros_pedidos}', celda_gris_der),
+                _p('—', celda_gris_der),
                 Paragraph('<font color="#D6007A"><b>Sin stock</b></font>', celda_der),
             ])
             estilos_tabla.append(('BACKGROUND', (0, i), (-1, i), GRIS_CLARO))
@@ -165,10 +167,11 @@ def generar_proforma_pdf(pedido_web):
                 _p(item.presentacion_nombre, celda),
                 _p(_numero(item.cantidad_envases), celda_der),
                 _p(_numero(item.litros_finales), celda_der),
+                _p(_pesos(item.precio_litro_mostrado) if item.precio_litro_mostrado is not None else '—', celda_der),
                 _p(_pesos(item.monto), celda_der),
             ])
 
-    tabla = Table(filas, colWidths=[ancho * 0.38, ancho * 0.18, ancho * 0.12, ancho * 0.12, ancho * 0.20],
+    tabla = Table(filas, colWidths=[ancho * 0.31, ancho * 0.16, ancho * 0.11, ancho * 0.11, ancho * 0.14, ancho * 0.17],
                   repeatRows=1)
     tabla.setStyle(TableStyle(estilos_tabla))
     historia += [tabla, Spacer(1, 8)]

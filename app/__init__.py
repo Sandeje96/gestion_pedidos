@@ -422,6 +422,19 @@ def create_app(config_name='development'):
             db.session.rollback()
             print(f"Migración monto en pedidos: {e_monto}")
 
+        # 21. Pedidos web: precio por litro y filas agregadas por VENTAS
+        try:
+            cols_pwi = [c['name'] for c in inspect(db.engine).get_columns('pedidos_web_items')]
+            for col, tipo in [('precio_litro', 'NUMERIC(12, 2)'),
+                              ('agregado_por_ventas', 'BOOLEAN DEFAULT FALSE NOT NULL'),
+                              ('item_origen_id', 'INTEGER')]:
+                if col not in cols_pwi:
+                    db.session.execute(text(f"ALTER TABLE pedidos_web_items ADD COLUMN {col} {tipo}"))
+            db.session.commit()
+        except Exception as e_pwi:
+            db.session.rollback()
+            print(f"Migración pedidos_web_items: {e_pwi}")
+
         # 19. Crear tabla gastos_generales si no existe
         try:
             from app.models.gasto_general import GastoGeneral

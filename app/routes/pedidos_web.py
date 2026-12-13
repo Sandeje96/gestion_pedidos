@@ -255,9 +255,40 @@ def detalle(pedido_web_id):
                 flash(e, 'danger')
             return redirect(url_for('pedidos_web.detalle', pedido_web_id=pedido_web.id))
 
+        # Agregar / quitar filas (se guarda primero lo que había escrito)
+        ancla = ''
+        if accion.startswith('agregar:') or accion == 'agregar_producto':
+            nuevo = PedidoWebItem(pedido_web_id=pedido_web.id, litros_pedidos=0, agregado_por_ventas=True)
+            if accion.startswith('agregar:'):
+                origen = next((i for i in pedido_web.items
+                               if str(i.id) == accion.split(':', 1)[1] and not i.agregado_por_ventas), None)
+                if origen is None:
+                    flash('No se encontró la fila a la que agregar otra presentación.', 'warning')
+                    return redirect(url_for('pedidos_web.detalle', pedido_web_id=pedido_web.id))
+                nuevo.item_origen_id = origen.id
+                nuevo.producto_nombre_web = origen.producto_nombre_web
+                nuevo.producto_id = origen.producto_id
+                nuevo.precio_litro = origen.precio_litro
+            else:
+                nuevo.producto_nombre_web = 'Agregado por VENTAS'
+            pedido_web.items.append(nuevo)
+            db.session.flush()
+            ancla = f'#fila-{nuevo.id}'
+        elif accion.startswith('quitar:'):
+            item = next((i for i in pedido_web.items if str(i.id) == accion.split(':', 1)[1]), None)
+            if item is None or not item.agregado_por_ventas:
+                flash('Solo se pueden quitar las filas que agregó VENTAS. Para un producto del cliente usá "Sin stock".', 'warning')
+                return redirect(url_for('pedidos_web.detalle', pedido_web_id=pedido_web.id))
+            pedido_web.items.remove(item)
+            db.session.delete(item)
+            db.session.flush()
+
         pedido_web.gestionado_por_id = current_user.id
         pedido_web.actualizar_estado_por_datos()
         db.session.commit()
+
+        if ancla or accion.startswith('quitar:'):
+            return redirect(url_for('pedidos_web.detalle', pedido_web_id=pedido_web.id) + ancla)
 
         if accion == 'proforma':
             faltan = pedido_web.faltantes_proforma()
@@ -330,11 +361,14 @@ def _guardar_formulario(pedido_web):
         except ValueError:
             errores.append(f'{item.nombre_mostrado}: cantidad de envases inválida ("{envases_txt}").')
 
-        monto_txt = request.form.get(prefijo + 'monto', '')
+        precio_txt = request.form.get(prefijo + 'precio_litro', '')
         try:
-            item.monto = _a_decimal(monto_txt)
+            item.precio_litro = _a_decimal(precio_txt)
         except ValueError:
-            errores.append(f'{item.nombre_mostrado}: monto inválido ("{monto_txt}").')
+            errores.append(f'{item.nombre_mostrado}: precio por litro inválido ("{precio_txt}").')
+
+        # El monto no se escribe a mano: precio por litro × litros de la fila
+        item.calcular_monto()
 
         item.sin_stock = request.form.get(prefijo + 'sin_stock') == 'on'
 

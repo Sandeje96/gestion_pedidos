@@ -114,6 +114,29 @@ class PedidoWeb(db.Model):
     def litros_pedidos(self):
         return sum(i.litros_pedidos or 0 for i in self.items)
 
+    @property
+    def items_ordenados(self):
+        """Filas en orden de pantalla: cada fila del cliente seguida de sus otras presentaciones."""
+        return sorted(self.items, key=lambda i: (i.grupo_id, i.id))
+
+    def control_litros(self):
+        """Por cada producto que pidió el cliente: litros pedidos vs. litros armados (sin los sin stock).
+
+        Devuelve solo los que no coinciden: [{'nombre', 'pedidos', 'armados'}].
+        """
+        diferencias = []
+        for original in self.items:
+            if original.agregado_por_ventas:
+                continue
+            grupo = [i for i in self.items if i.grupo_id == original.id]
+            if all(i.sin_stock for i in grupo):
+                continue
+            armados = sum((i.litros_finales or 0) for i in grupo if not i.sin_stock)
+            if abs(armados - (original.litros_pedidos or 0)) > 0.001:
+                diferencias.append({'nombre': original.nombre_mostrado,
+                                    'pedidos': original.litros_pedidos, 'armados': round(armados, 2)})
+        return diferencias
+
     def faltantes_proforma(self):
         """Lista de lo que falta completar para que la proforma esté lista."""
         faltan = []
@@ -130,8 +153,8 @@ class PedidoWeb(db.Model):
                 pendientes.append('presentación')
             if not item.cantidad_envases or float(item.cantidad_envases) <= 0:
                 pendientes.append('envases')
-            if item.monto is None:
-                pendientes.append('monto')
+            if item.precio_litro_mostrado is None:
+                pendientes.append('precio por litro')
             if pendientes:
                 lista = ', '.join(pendientes[:-1]) + (' y ' if len(pendientes) > 1 else '') + pendientes[-1]
                 faltan.append(f'{item.nombre_mostrado}: {lista}.')
@@ -174,8 +197,14 @@ class PedidoWebItem(db.Model):
     producto_id = db.Column(db.Integer, db.ForeignKey('productos.id'), nullable=True)
     presentacion = db.Column(db.String(20), nullable=True)
     cantidad_envases = db.Column(db.Numeric(10, 2), nullable=True)
-    monto = db.Column(db.Numeric(12, 2), nullable=True)   # Importe total de esta línea
+    precio_litro = db.Column(db.Numeric(12, 2), nullable=True)  # Lo carga VENTAS
+    monto = db.Column(db.Numeric(12, 2), nullable=True)   # Importe de la línea = precio por litro × litros
     sin_stock = db.Column(db.Boolean, default=False, nullable=False)
+
+    # Filas que agrega VENTAS (p. ej. 201 L = 1 envase de 200 L + 1 de 1 L).
+    # item_origen_id apunta a la fila original del cliente cuando es "otra presentación" del mismo producto.
+    agregado_por_ventas = db.Column(db.Boolean, default=False, nullable=False)
+    item_origen_id = db.Column(db.Integer, nullable=True)
 
     # Pedido de Fábrica creado a partir de este ítem (cuando se pasa a Fábrica)
     pedido_id = db.Column(db.Integer, db.ForeignKey('pedidos.id', ondelete='SET NULL'), nullable=True)
@@ -194,6 +223,30 @@ class PedidoWebItem(db.Model):
     @property
     def presentacion_nombre(self):
         return NOMBRE_PRESENTACION.get(self.presentacion, '')
+
+    @property
+    def grupo_id(self):
+        """Las filas de 'otra presentación' se agrupan con la fila original del cliente."""
+        return self.item_origen_id or self.id
+
+    def calcular_monto(self):
+        """Monto = precio por litro × litros de la fila (envases × presentación)."""
+        litros = self.litros_finales
+        if self.precio_litro is None or litros is None:
+            self.monto = None
+        else:
+            self.monto = (Decimal(str(self.precio_litro)) * Decimal(str(litros))).quantize(Decimal('0.01'))
+        return self.monto
+
+    @property
+    def precio_litro_mostrado(self):
+        """Precio por litro; para filas viejas con monto cargado a mano, lo deduce del monto."""
+        if self.precio_litro is not None:
+            return self.precio_litro
+        litros = self.litros_finales
+        if self.monto is not None and litros:
+            return (Decimal(str(self.monto)) / Decimal(str(litros))).quantize(Decimal('0.01'))
+        return None
 
     @property
     def litros_finales(self):

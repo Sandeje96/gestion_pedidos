@@ -37,6 +37,14 @@ class Pedido(db.Model):
     # Monto ($) de esta línea del pedido, cargado por VENTAS. Los pedidos viejos quedan en NULL.
     monto = db.Column(db.Numeric(12, 2), nullable=True)
 
+    # Lo que se descontó del stock al completarlo, para devolverlo exacto si vuelve atrás.
+    # stock_descontado: None = pedido del sistema anterior; True = descontado; False = no / devuelto.
+    stock_descontado = db.Column(db.Boolean, nullable=True)
+    litros_descontados = db.Column(db.Numeric(12, 4), nullable=True)
+    stock_producto_id = db.Column(db.Integer, nullable=True)
+    envase_descontado_id = db.Column(db.Integer, nullable=True)
+    envases_descontados = db.Column(db.Integer, nullable=True)
+
     # ── Ajuste parcial de cantidad (propuesto por Fábrica) ──
     ajuste_pendiente = db.Column(db.Boolean, default=False, nullable=False)  # Hay una propuesta en vuelo
     cantidad_propuesta = db.Column(db.Numeric(10, 2), nullable=True)          # Cantidad que Fábrica propone enviar

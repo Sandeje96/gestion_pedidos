@@ -20,12 +20,13 @@ from app.models.cierre_ruta import CierreRuta
 from app.models.personal import Personal, RegistroAsistencia
 from app.models.pedido_web import PedidoWeb, PedidoWebItem
 from app.models.ingreso_manual import IngresoManual
+from app.models.envase import Envase, MovimientoEnvase
 
 __all__ = [
     'Usuario', 'Cliente', 'Pedido', 'Producto', 'MensajePedido',
     'ProduccionDiaria', 'Boleta', 'PagoBoleta', 'GastoRepartidor',
     'MateriaPrima', 'FormulacionProducto', 'MovimientoMateriaPrima',
     'FormulacionMateriaPrima', 'CierreRuta', 'Personal', 'RegistroAsistencia',
-    'PedidoWeb', 'PedidoWebItem', 'IngresoManual',
+    'PedidoWeb', 'PedidoWebItem', 'IngresoManual', 'Envase', 'MovimientoEnvase',
 ]
 

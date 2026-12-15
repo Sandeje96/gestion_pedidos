@@ -14,6 +14,7 @@ from app.models.produccion import ProduccionDiaria
 from app.models.materia_prima import MateriaPrima
 from app.models.movimiento_materia_prima import MovimientoMateriaPrima
 from app.models.personal import Personal, RegistroAsistencia, formatear_minutos
+from app.stock_pedidos import al_completar, cambiar_estado, mensaje_envase
 from app.routes.fabrica import _descontar_stock_pedido, _preview_materias_primas, _registrar_movimientos_mp, _validar_stock_materias_primas
 from datetime import datetime, date, timedelta
 from functools import wraps
@@ -399,15 +400,21 @@ def actualizar_pedido(pedido_id):
             pedido.estado = nuevo_estado
             pedido.observaciones_fabrica = observaciones if observaciones else None
             
-            # Si se completa, guardar fecha y descontar stock
+            # Si se completa, descontar litros y envases y guardar fecha
             if nuevo_estado == 'completado' and estado_anterior != 'completado':
-                pedido.marcar_como_completado()
-                # Descontar del catálogo
                 try:
-                    _descontar_stock_pedido(pedido)
+                    info = al_completar(pedido, current_user.id)
+                    msg_env = mensaje_envase(info)
+                    if msg_env:
+                        flash(msg_env, 'warning' if info['envase'].get('falta') else 'info')
                 except Exception as stock_err:
                     # Loggeamos el error pero no bloqueamos la actualización del pedido
                     print(f"Error al descontar stock para pedido {pedido.id}: {stock_err}")
+                pedido.marcar_como_completado()
+            elif estado_anterior == 'completado' and nuevo_estado != 'completado':
+                # Vuelven al stock los litros y envases descontados
+                if cambiar_estado(pedido, estado_anterior, current_user.id):
+                    flash('Se devolvió al stock lo que se había descontado al completarlo.', 'info')
             
             # Si cambió o se agregaron observaciones, insertar en el historial de mensajes
             if observaciones and observaciones != observaciones_anteriores:
@@ -1554,3 +1561,146 @@ def eliminar_asistencia(asistencia_id):
     flash(f'Asistencia de {p_nombre} eliminada.', 'info')
     return redirect(url_for('administracion.personal', fecha=fecha_str))
 
+
+
+# ─────────────────────────────────────────────
+# SECCIÓN: ENVASES (botellas, bidones, tambores)
+# ─────────────────────────────────────────────
+from app.models.envase import Envase, MovimientoEnvase, TIPOS_MOVIMIENTO_ENVASE
+from app.models.usuario import Usuario as _Usuario
+from app.stock_pedidos import mover_envase
+
+
+@administracion_bp.app_context_processor
+def _envases_para_templates():
+    """Permite mostrar el resumen de envases en cualquier página de stock."""
+    def listar_envases():
+        try:
+            return Envase.query.filter_by(activo=True).order_by(Envase.orden).all()
+        except Exception:
+            return []
+    def hora_arg(dt):
+        from datetime import timedelta as _td
+        return dt - _td(hours=3) if dt else dt
+    return {'listar_envases': listar_envases, 'hora_arg': hora_arg}
+
+
+def _entero(valor):
+    """Lee un número entero de un formulario ('12', ' 12 ', '1.200'). Devuelve None si no es válido."""
+    texto = (valor or '').strip().replace('.', '').replace(' ', '')
+    if not texto:
+        return None
+    try:
+        return int(texto)
+    except ValueError:
+        return None
+
+
+@administracion_bp.route('/envases')
+@administracion_o_gerente_requerido
+def envases():
+    """Stock de envases: recuento, compras, retornos del reparto, ajustes e historial."""
+    lista = Envase.query.filter_by(activo=True).order_by(Envase.orden).all()
+    movimientos = MovimientoEnvase.query.order_by(MovimientoEnvase.fecha.desc(), MovimientoEnvase.id.desc()).limit(60).all()
+    repartidores = _Usuario.query.filter_by(rol='repartidor').order_by(_Usuario.nombre).all()
+    return render_template(
+        'administracion/envases.html',
+        title='Envases',
+        envases=lista,
+        movimientos=movimientos,
+        repartidores=repartidores,
+        hoy=date.today(),
+    )
+
+
+@administracion_bp.route('/envases/recuento', methods=['POST'])
+@administracion_o_gerente_requerido
+def envases_recuento():
+    """Carga el conteo físico: deja el stock en lo contado. Los campos vacíos no se tocan."""
+    cambios = []
+    for envase in Envase.query.filter_by(activo=True).order_by(Envase.orden).all():
+        texto = request.form.get(f'recuento_{envase.id}', '')
+        if not texto.strip():
+            continue
+        contado = _entero(texto)
+        if contado is None or contado < 0:
+            flash(f'{envase.nombre}: "{texto}" no es una cantidad válida.', 'danger')
+            continue
+        delta = contado - (envase.stock_actual or 0)
+        mover_envase(envase, delta, 'recuento', current_user.id,
+                     ('Recuento inicial' if not envase.contado else 'Recuento') + f': {contado} contados')
+        envase.contado = True
+        envase.fecha_recuento = datetime.utcnow()
+        cambios.append(f'{envase.nombre}: {contado}')
+    if cambios:
+        db.session.commit()
+        flash('Recuento guardado — ' + ', '.join(cambios) + '.', 'success')
+    else:
+        flash('No cargaste ninguna cantidad en el recuento.', 'warning')
+    return redirect(url_for('administracion.envases'))
+
+
+@administracion_bp.route('/envases/movimiento', methods=['POST'])
+@administracion_o_gerente_requerido
+def envases_movimiento():
+    """Compra, retorno del reparto o ajuste manual de un envase."""
+    tipo = request.form.get('tipo')
+    if tipo not in ('compra', 'retorno', 'ajuste'):
+        flash('Tipo de movimiento no válido.', 'danger')
+        return redirect(url_for('administracion.envases'))
+    envase = db.session.get(Envase, request.form.get('envase_id', type=int) or 0)
+    if not envase:
+        flash('Elegí el envase.', 'danger')
+        return redirect(url_for('administracion.envases'))
+    if tipo == 'retorno' and not envase.retornable:
+        flash(f'{envase.nombre} no es retornable.', 'danger')
+        return redirect(url_for('administracion.envases'))
+
+    texto = request.form.get('cantidad', '')
+    cantidad = _entero(texto.replace('+', ''))
+    if cantidad is None or cantidad == 0 or (tipo != 'ajuste' and cantidad < 0):
+        flash('La cantidad tiene que ser un número entero mayor a 0'
+              + (' (en un ajuste podés poner negativo para restar).' if tipo == 'ajuste' else '.'), 'danger')
+        return redirect(url_for('administracion.envases'))
+
+    detalle = (request.form.get('detalle') or '').strip()
+    if tipo == 'compra':
+        descripcion = 'Compra' + (f' — {detalle}' if detalle else '')
+    elif tipo == 'retorno':
+        rep = db.session.get(_Usuario, request.form.get('repartidor_id', type=int) or 0)
+        descripcion = 'Retorno del reparto' + (f' — {rep.nombre}' if rep else '') + (f' — {detalle}' if detalle else '')
+    else:
+        if not detalle:
+            flash('En un ajuste escribí el motivo (ej: rotos, faltante, error de carga).', 'danger')
+            return redirect(url_for('administracion.envases'))
+        descripcion = f'Ajuste — {detalle}'
+
+    mover_envase(envase, cantidad, tipo, current_user.id, descripcion[:300])
+    db.session.commit()
+    signo = '+' if cantidad > 0 else ''
+    flash(f'{TIPOS_MOVIMIENTO_ENVASE[tipo]}: {signo}{cantidad} × {envase.nombre}. Stock: {envase.stock_actual}.', 'success')
+    return redirect(url_for('administracion.envases'))
+
+
+@administracion_bp.route('/envases/<int:envase_id>/minimo', methods=['POST'])
+@administracion_o_gerente_requerido
+def envases_minimo(envase_id):
+    """Define el stock mínimo para el aviso de 'stock bajo'."""
+    envase = Envase.query.get_or_404(envase_id)
+    minimo = _entero(request.form.get('stock_minimo', ''))
+    if minimo is None or minimo < 0:
+        flash('El mínimo tiene que ser un número entero (0 = sin aviso).', 'danger')
+    else:
+        envase.stock_minimo = minimo
+        db.session.commit()
+        flash(f'Mínimo de {envase.nombre}: {minimo}.', 'success')
+    return redirect(url_for('administracion.envases'))
+
+
+@administracion_bp.route('/envases/<int:envase_id>/historial')
+@administracion_o_gerente_requerido
+def envases_historial(envase_id):
+    envase = Envase.query.get_or_404(envase_id)
+    movimientos = envase.movimientos.limit(300).all()
+    return render_template('administracion/envase_historial.html', title=f'Historial {envase.nombre}',
+                           envase=envase, movimientos=movimientos)

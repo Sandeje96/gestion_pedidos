@@ -108,6 +108,7 @@ def create_app(config_name='development'):
         from app.models.personal import Personal, RegistroAsistencia  # noqa
         from app.models.pedido_web import PedidoWeb, PedidoWebItem  # noqa  (pedidos de la tienda online)
         from app.models.ingreso_manual import IngresoManual  # noqa  (ingresos cargados por Gerencia)
+        from app.models.envase import Envase, MovimientoEnvase  # noqa  (stock de envases)
         db.create_all()
         
         # Migraciones automáticas de base de datos para producción (PostgreSQL) y local (SQLite)
@@ -421,6 +422,33 @@ def create_app(config_name='development'):
         except Exception as e_monto:
             db.session.rollback()
             print(f"Migración monto en pedidos: {e_monto}")
+
+        # 22. Pedidos: lo descontado del stock (litros y envases) para poder devolverlo
+        try:
+            cols_ped = [c['name'] for c in inspect(db.engine).get_columns('pedidos')]
+            for col, tipo in [('stock_descontado', 'BOOLEAN'),
+                              ('litros_descontados', 'NUMERIC(12, 4)'),
+                              ('stock_producto_id', 'INTEGER'),
+                              ('envase_descontado_id', 'INTEGER'),
+                              ('envases_descontados', 'INTEGER')]:
+                if col not in cols_ped:
+                    db.session.execute(text(f"ALTER TABLE pedidos ADD COLUMN {col} {tipo}"))
+            db.session.commit()
+        except Exception as e_ped_stock:
+            db.session.rollback()
+            print(f"Migración stock descontado en pedidos: {e_ped_stock}")
+
+        # 23. Envases: crear las presentaciones que falten (stock en 0, "sin contar")
+        try:
+            from app.models.envase import Envase, ENVASES_BASE
+            existentes = {e.presentacion for e in Envase.query.all()}
+            for orden, (pres, nombre, retornable) in enumerate(ENVASES_BASE):
+                if pres not in existentes:
+                    db.session.add(Envase(presentacion=pres, nombre=nombre, orden=orden, retornable=retornable))
+            db.session.commit()
+        except Exception as e_env:
+            db.session.rollback()
+            print(f"Alta de envases: {e_env}")
 
         # 21. Pedidos web: precio por litro y filas agregadas por VENTAS
         try:

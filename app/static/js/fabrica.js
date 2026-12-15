@@ -183,6 +183,16 @@ function actualizarEstadoRapido(pedidoId, nuevoEstado) {
                         'warning'
                     );
                 }
+                if (s.mensaje_envase) {
+                    mostrarToast(`🧴 ${s.mensaje_envase}`, (s.envase && s.envase.falta) ? 'warning' : 'info');
+                }
+            }
+            if (data.stock_devuelto) {
+                const d = data.stock_devuelto;
+                const partes = [];
+                if (d.litros) partes.push(`${d.litros.cantidad} L de ${d.litros.producto_nombre}`);
+                if (d.envase) partes.push(`${d.envase.cantidad} × ${d.envase.nombre}`);
+                if (partes.length) mostrarToast(`↩️ Volvieron al stock: ${partes.join(' y ')}`, 'info');
             }
 
             actualizarEstadisticas();
@@ -935,4 +945,4 @@ socket.on('pedido_ajuste_resuelto', function(data) {
     // También reproducir sonido si existe
     const audio = document.getElementById('notification-sound');
     if (audio) audio.play().catch(() => {});
-});
+});

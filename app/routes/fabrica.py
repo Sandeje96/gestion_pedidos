@@ -6,6 +6,7 @@ Blueprint para el panel de fábrica (operarios).
 from flask import Blueprint, render_template, redirect, url_for, flash, request, jsonify
 from flask_login import login_required, current_user
 from app import db, socketio
+from app.stock_pedidos import al_completar, cambiar_estado, mensaje_envase
 from app.models.pedido import Pedido
 from app.models.cliente import Cliente
 from app.models.usuario import Usuario
@@ -400,27 +401,36 @@ def actualizar_pedido(pedido_id):
         observaciones_anteriores = pedido.observaciones_fabrica
         
         # Actualizar pedido
+        estado_anterior = pedido.estado
         pedido.estado = form.estado.data
         pedido.operario_id = form.operario_id.data if form.operario_id.data else None
         pedido.observaciones_fabrica = form.observaciones_fabrica.data
         
-        # Si se completó, validar stock disponible y registrar fecha
-        if pedido.estado == 'completado' and not pedido.fecha_completado:
-            valido, err_msg, _, _ = _verificar_stock_disponible_pedido(pedido)
-            if not valido:
-                flash(err_msg, 'danger')
-                return render_template(
-                    'fabrica/actualizar_pedido.html',
-                    form=form,
-                    pedido=pedido,
-                    title='Actualizar Pedido'
-                )
-            pedido.marcar_como_completado()
-            # Descontar stock con fallback por nombre
+        # Si se completó, validar stock disponible, descontar litros y envases y registrar fecha
+        if pedido.estado == 'completado' and estado_anterior != 'completado':
+            if not pedido.stock_descontado and not (pedido.stock_descontado is None and pedido.fecha_completado):
+                valido, err_msg, _, _ = _verificar_stock_disponible_pedido(pedido)
+                if not valido:
+                    flash(err_msg, 'danger')
+                    return render_template(
+                        'fabrica/actualizar_pedido.html',
+                        form=form,
+                        pedido=pedido,
+                        title='Actualizar Pedido'
+                    )
             try:
-                _descontar_stock_pedido(pedido)
+                info = al_completar(pedido, current_user.id)
+                msg_env = mensaje_envase(info)
+                if msg_env:
+                    flash(msg_env, 'warning' if info['envase'].get('falta') else 'info')
             except Exception as e:
                 logger.warning(f"Error descontando stock en actualizar_pedido #{pedido.id}: {e}")
+            pedido.marcar_como_completado()
+        elif estado_anterior == 'completado' and pedido.estado != 'completado':
+            # Se había completado por error: vuelven los litros y los envases
+            info = cambiar_estado(pedido, estado_anterior, current_user.id)
+            if info:
+                flash('Se devolvió al stock lo que se había descontado al completarlo.', 'info')
         
         # Marcar como visto si estaba modificado
         if pedido.modificado:
@@ -608,26 +618,33 @@ def actualizar_estado_rapido(pedido_id):
 
         # Inicializar info_stock siempre para evitar UnboundLocalError
         info_stock = None
+        info_reversion = None
 
-        # Si se completó, validar stock disponible y registrar fecha
-        if nuevo_estado == 'completado' and not pedido.fecha_completado:
-            valido, err_msg, _, _ = _verificar_stock_disponible_pedido(pedido)
-            if not valido:
-                return jsonify({
-                    'success': False,
-                    'error': err_msg,
-                    'bloqueado_por_stock': True
-                }), 400
+        # Si se completó, validar stock disponible, descontar litros y envases y registrar fecha
+        if nuevo_estado == 'completado' and estado_anterior != 'completado':
+            if not pedido.stock_descontado and not (pedido.stock_descontado is None and pedido.fecha_completado):
+                valido, err_msg, _, _ = _verificar_stock_disponible_pedido(pedido)
+                if not valido:
+                    db.session.rollback()
+                    return jsonify({
+                        'success': False,
+                        'error': err_msg,
+                        'bloqueado_por_stock': True
+                    }), 400
 
-            pedido.marcar_como_completado()
-            # Descontar stock con fallback por nombre
             try:
-                info_stock = _descontar_stock_pedido(pedido)
+                info_stock = al_completar(pedido, current_user.id)
+                if info_stock is not None:
+                    info_stock['mensaje_envase'] = mensaje_envase(info_stock)
             except Exception as stock_err:
                 current_app.logger.warning(
                     f"Error descontando stock del pedido {pedido_id}: {stock_err}"
                 )
                 info_stock = {'ok': False, 'motivo': str(stock_err)}
+            pedido.marcar_como_completado()
+        elif estado_anterior == 'completado' and nuevo_estado != 'completado':
+            # Se había completado por error: vuelven los litros y los envases
+            info_reversion = cambiar_estado(pedido, estado_anterior, current_user.id)
 
         # Marcar como visto si estaba modificado
         if pedido.modificado:
@@ -646,6 +663,8 @@ def actualizar_estado_rapido(pedido_id):
         }
         if nuevo_estado == 'completado' and info_stock:
             resp['stock_info'] = info_stock
+        if info_reversion:
+            resp['stock_devuelto'] = info_reversion
 
         return jsonify(resp)
 
@@ -1156,4 +1175,4 @@ def eliminar_produccion(prod_id):
     db.session.commit()
 
     flash(f'Se eliminó la producción de {cantidad} {unidad} de {nombre_prod} y se ajustó el stock.', 'warning')
-    return redirect(url_for('fabrica.produccion'))
+    return redirect(url_for('fabrica.produccion'))

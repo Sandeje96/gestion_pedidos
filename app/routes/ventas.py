@@ -13,6 +13,7 @@ from app.models.boleta import Boleta, PagoBoleta
 from app.forms.cliente_forms import ClienteForm
 from app.forms.pedido_forms import PedidoForm, EditarPedidoForm
 from app.montos import a_decimal
+from app.stock_pedidos import cambiar_estado
 from datetime import datetime, date, timedelta
 from decimal import Decimal, InvalidOperation
 from functools import wraps
@@ -357,7 +358,9 @@ def eliminar_cliente(cliente_id):
     # Archivar/cancelar pedidos activos del cliente si los tuviera
     pedidos_activos = Pedido.query.filter_by(cliente_id=cliente.id, archivado=False).all()
     for pedido in pedidos_activos:
+        estado_anterior = pedido.estado
         pedido.estado = 'cancelado'
+        cambiar_estado(pedido, estado_anterior, current_user.id)  # si estaba completado, vuelve el stock
         if not pedido.notas_vendedor:
             pedido.notas_vendedor = '[Cliente eliminado]'
         else:

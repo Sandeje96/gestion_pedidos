@@ -423,6 +423,15 @@ def create_app(config_name='development'):
             db.session.rollback()
             print(f"Migración monto en pedidos: {e_monto}")
 
+        # 24. Pedidos: precio por litro (el monto se calcula con él)
+        try:
+            if 'precio_litro' not in [c['name'] for c in inspect(db.engine).get_columns('pedidos')]:
+                db.session.execute(text("ALTER TABLE pedidos ADD COLUMN precio_litro NUMERIC(12, 2)"))
+            db.session.commit()
+        except Exception as e_pl:
+            db.session.rollback()
+            print(f"Migración precio_litro en pedidos: {e_pl}")
+
         # 22. Pedidos: lo descontado del stock (litros y envases) para poder devolverlo
         try:
             cols_ped = [c['name'] for c in inspect(db.engine).get_columns('pedidos')]

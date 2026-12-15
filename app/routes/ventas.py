@@ -396,7 +396,8 @@ def nuevo_pedido():
         notas_fabrica = request.form.getlist('notas_fabrica[]')
         notas_admin = request.form.getlist('notas_admin[]')
         notas_legacy = request.form.getlist('notas[]')
-        montos_txt = request.form.getlist('montos[]')
+        montos_txt = request.form.getlist('montos[]')          # formulario viejo (por si quedó abierto)
+        precios_txt = request.form.getlist('precios_litro[]')
 
         # Tabla de conversión presentacion -> litros
         LITROS_POR_PRESENTACION = {
@@ -418,24 +419,28 @@ def nuevo_pedido():
             productos_disponibles = Producto.query.filter_by(disponible=True).order_by(Producto.nombre).all()
             return render_template('ventas/pedido_form.html', form=form, title='Nuevo Pedido', accion='Crear', productos_disponibles=productos_disponibles)
 
-        # El monto de cada producto es obligatorio: se valida todo antes de crear nada
-        montos = []
+        # El precio por litro de cada producto es obligatorio (el monto se calcula solo).
+        # Se valida todo antes de crear nada.
+        precios, montos = [], []
         for i, pid_str in enumerate(producto_ids):
             if not pid_str or not pid_str.strip():
-                montos.append(None)
+                precios.append(None); montos.append(None)
                 continue
-            texto = montos_txt[i] if i < len(montos_txt) else ''
+            precio = monto = None
             try:
-                monto = a_decimal(texto)
+                if i < len(precios_txt):
+                    precio = a_decimal(precios_txt[i])
+                elif i < len(montos_txt):
+                    monto = a_decimal(montos_txt[i])
             except ValueError:
-                monto = None
-            if monto is None:
-                flash(f'Falta el monto del producto #{i + 1} (o no es un número válido). '
-                      'Escribilo así: 45000 o 45.000 o 45.000,50', 'danger')
+                pass
+            if precio is None and monto is None:
+                flash(f'Falta el precio por litro del producto #{i + 1} (o no es un número válido). '
+                      'Escribilo así: 2500 o 2.500 o 2.500,50', 'danger')
                 productos_disponibles = Producto.query.filter_by(disponible=True).order_by(Producto.nombre).all()
                 return render_template('ventas/pedido_form.html', form=form, title='Nuevo Pedido', accion='Crear',
                                        productos_disponibles=productos_disponibles)
-            montos.append(monto)
+            precios.append(precio); montos.append(monto)
 
         # Crear múltiples pedidos
         pedidos_creados = []
@@ -465,6 +470,8 @@ def nuevo_pedido():
                 envases = 1.0
 
             litros_totales = round(envases * factor, 4)
+            if precios[i] is not None:
+                montos[i] = (precios[i] * Decimal(str(litros_totales))).quantize(Decimal('0.01'))
             nota_f = notas_fabrica[i].strip() if i < len(notas_fabrica) and notas_fabrica[i] and notas_fabrica[i].strip() else None
             nota_a = notas_admin[i].strip() if i < len(notas_admin) and notas_admin[i] and notas_admin[i].strip() else None
             # Fallback de compatibilidad si viniera campo legacy notas[]
@@ -482,6 +489,7 @@ def nuevo_pedido():
                     cantidad_envases=envases,
                     litros_por_presentacion=factor,
                     monto=montos[i],
+                    precio_litro=precios[i],
                     estado='pendiente',
                     notas_vendedor=nota_f,
                     notas_administracion=nota_a,

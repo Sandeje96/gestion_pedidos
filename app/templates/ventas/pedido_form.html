@@ -174,9 +174,10 @@
                                     </div>
                                 </div>
                                 <div class="col-6 col-md-3">
-                                    <label class="form-label fw-semibold"><i class="fas fa-dollar-sign text-success"></i> Monto ($) *</label>
-                                    <input type="text" name="montos[]" class="form-control input-monto" inputmode="decimal"
-                                           placeholder="Ej: 45.000" required autocomplete="off" oninput="actualizarResumen()">
+                                    <label class="form-label fw-semibold"><i class="fas fa-dollar-sign text-success"></i> $ por litro *</label>
+                                    <input type="text" name="precios_litro[]" class="form-control input-precio" inputmode="decimal"
+                                           placeholder="Ej: 2.500" required autocomplete="off" oninput="actualizarResumen()">
+                                    <div class="small mt-1 text-muted">Monto: <strong class="monto-linea" style="color:#c2410c">—</strong></div>
                                 </div>
 
                                 <!-- Notas diferenciadas para Fábrica y Administración -->
@@ -240,7 +241,7 @@
                 <div class="mb-3">
                     <small class="text-muted">Monto total del pedido:</small>
                     <h4 class="mb-0" style="color:#c2410c" id="resumen-monto">$ 0</h4>
-                    <small class="text-danger d-none" id="resumen-monto-falta"><i class="fas fa-exclamation-circle"></i> Falta el monto en algún producto</small>
+                    <small class="text-danger d-none" id="resumen-monto-falta"><i class="fas fa-exclamation-circle"></i> Falta el precio por litro en algún producto</small>
                 </div>
                 <hr>
                 <div class="alert alert-info mb-0 small">
@@ -534,9 +535,10 @@ function agregarOtroPedido() {
                     </div>
                 </div>
                 <div class="col-6 col-md-3">
-                    <label class="form-label fw-semibold"><i class="fas fa-dollar-sign text-success"></i> Monto ($) *</label>
-                    <input type="text" name="montos[]" class="form-control input-monto" inputmode="decimal"
-                           placeholder="Ej: 45.000" required autocomplete="off" oninput="actualizarResumen()">
+                    <label class="form-label fw-semibold"><i class="fas fa-dollar-sign text-success"></i> $ por litro *</label>
+                    <input type="text" name="precios_litro[]" class="form-control input-precio" inputmode="decimal"
+                           placeholder="Ej: 2.500" required autocomplete="off" oninput="actualizarResumen()">
+                    <div class="small mt-1 text-muted">Monto: <strong class="monto-linea" style="color:#c2410c">—</strong></div>
                 </div>
                 <div class="col-md-6">
                     <label class="form-label fw-semibold small text-primary mb-1">
@@ -598,11 +600,21 @@ function actualizarResumen() {
     document.getElementById('resumen-total').textContent = items.length;
     let totalMonto = 0, falta = false;
     items.forEach(item => {
-        const inp = item.querySelector('.input-monto');
+        // Monto de la línea = precio por litro × litros (envases × presentación)
+        const inp = item.querySelector('.input-precio');
         if (!inp) return;
-        const v = aNumero(inp.value);
-        if (v === null || isNaN(v)) { falta = true; inp.classList.toggle('is-invalid', v !== null); }
-        else { totalMonto += v; inp.classList.remove('is-invalid'); }
+        const precio = aNumero(inp.value);
+        const factor = LITROS_MAP[item.querySelector('.input-presentacion').value] || 1.0;
+        const litros = (parseFloat(item.querySelector('.input-envases').value) || 0) * factor;
+        const out = item.querySelector('.monto-linea');
+        if (precio === null || isNaN(precio)) {
+            falta = true; inp.classList.toggle('is-invalid', precio !== null);
+            if (out) out.textContent = '—';
+        } else {
+            const monto = Math.round(precio * litros * 100) / 100;
+            totalMonto += monto; inp.classList.remove('is-invalid');
+            if (out) out.textContent = formatoPesos(monto);
+        }
     });
     const elMonto = document.getElementById('resumen-monto');
     if (elMonto) elMonto.textContent = formatoPesos(totalMonto);
@@ -621,14 +633,14 @@ function actualizarResumen() {
 
 actualizarResumen();
 
-// No dejar enviar sin monto válido en cada producto
+// No dejar enviar sin precio por litro válido en cada producto
 (function () {
-    const anyMonto = document.querySelector('.input-monto');
+    const anyMonto = document.querySelector('.input-precio');
     const form = anyMonto ? anyMonto.closest('form') : null;
     if (!form) return;
     form.addEventListener('submit', function (e) {
         let primero = null;
-        document.querySelectorAll('.pedido-item .input-monto').forEach(inp => {
+        document.querySelectorAll('.pedido-item .input-precio').forEach(inp => {
             const v = aNumero(inp.value);
             const mal = (v === null || isNaN(v));
             inp.classList.toggle('is-invalid', mal);
@@ -638,7 +650,7 @@ actualizarResumen();
             e.preventDefault();
             e.stopImmediatePropagation();
             primero.focus();
-            alert('Falta el monto en algún producto (o no es un número válido). Ejemplo: 45.000');
+            alert('Falta el precio por litro en algún producto (o no es un número válido). Ejemplo: 2.500');
         }
     }, true);
 })();

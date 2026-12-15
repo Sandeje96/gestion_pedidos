@@ -400,6 +400,7 @@ def _pasar_a_fabrica(pedido_web):
                 estado='pendiente',
                 destinatario='fabrica',
                 monto=item.monto,
+                precio_litro=item.precio_litro_mostrado,
                 notas_vendedor=nota_fabrica,
                 notas_administracion=pedido_web.web_notas,
                 modificado=False,

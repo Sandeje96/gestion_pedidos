@@ -36,6 +36,8 @@ class Pedido(db.Model):
 
     # Monto ($) de esta línea del pedido, cargado por VENTAS. Los pedidos viejos quedan en NULL.
     monto = db.Column(db.Numeric(12, 2), nullable=True)
+    # Precio por litro con el que VENTAS calculó el monto (monto = precio_litro × litros)
+    precio_litro = db.Column(db.Numeric(12, 2), nullable=True)
 
     # Lo que se descontó del stock al completarlo, para devolverlo exacto si vuelve atrás.
     # stock_descontado: None = pedido del sistema anterior; True = descontado; False = no / devuelto.
